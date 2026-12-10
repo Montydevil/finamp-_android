@@ -52,8 +52,9 @@ private val WIDE = DpSize(250.dp, 110.dp)
 private val WIDE_TALL = DpSize(250.dp, 220.dp)
 private val LARGE = DpSize(250.dp, 350.dp)
 
-// Card colour while nothing is playing (translucent grey, like the Spotify widget).
-private val IDLE_BG = 0xCC707070.toInt()
+// Translucent card colours so the wallpaper shows through (glass look).
+private const val GLASS_ALPHA = 0.62f
+private val IDLE_BG = 0x99505050.toInt()
 private val WHITE = 0xFFFFFFFF.toInt()
 
 private val TILE = 48.dp
@@ -103,6 +104,21 @@ private fun mediaKey(context: Context, keyCode: Int): Action =
         },
     )
 
+// Translucent tinted card with a white sheen and a thin light edge laid over it, then the content with 14dp padding.
+@Composable
+private fun GlassCard(bg: ColorProvider, content: @Composable () -> Unit) {
+    Box(modifier = GlanceModifier.fillMaxSize().background(bg).cornerRadius(28.dp)) {
+        Box(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .background(ImageProvider(R.drawable.widget_glass_overlay)),
+        ) {}
+        Box(modifier = GlanceModifier.fillMaxSize().padding(14.dp)) {
+            content()
+        }
+    }
+}
+
 @Composable
 private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, recents: List<RecentTile>) {
     val size = LocalSize.current
@@ -110,15 +126,16 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
     val showGrid = wide && size.height >= LARGE.height && recents.isNotEmpty()
     val showRow = wide && !showGrid && size.height >= WIDE_TALL.height && recents.isNotEmpty()
     val accent = art.accent
-    val bgInt = if (data.isPlaying && accent != null) accent else IDLE_BG
-    val fgInt = if (data.isPlaying && accent != null) WidgetArt.onColor(accent) else WHITE
-    val bg = ColorProvider(Color(bgInt))
+    val tinted = data.isPlaying && accent != null
+    val bgInt = if (tinted) accent!! else IDLE_BG
+    val fgInt = if (tinted) WidgetArt.onColor(accent!!) else WHITE
+    val bg = if (tinted) ColorProvider(Color(bgInt).copy(alpha = GLASS_ALPHA)) else ColorProvider(Color(IDLE_BG))
     val fg = ColorProvider(Color(fgInt))
     val title = if (data.hasTrack) data.title else "Finamp"
     val artist = if (data.hasTrack) data.artist else "Nothing playing"
 
     if (wide) {
-        Box(modifier = GlanceModifier.fillMaxSize().background(bg).cornerRadius(28.dp).padding(14.dp)) {
+        GlassCard(bg) {
             if (showGrid || showRow) {
                 Column(modifier = GlanceModifier.fillMaxSize()) {
                     WidePlayer(
@@ -141,7 +158,7 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
             }
         }
     } else {
-        Box(modifier = GlanceModifier.fillMaxSize().background(bg).cornerRadius(28.dp).padding(14.dp)) {
+        GlassCard(bg) {
             Column(modifier = GlanceModifier.fillMaxSize()) {
                 Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                     ArtView(art, 80.dp, fgInt, GlanceModifier.clickable(openApp(context)))
