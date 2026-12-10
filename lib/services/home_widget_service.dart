@@ -107,6 +107,18 @@ class HomeWidgetService {
     }
   }
 
+  /// The id of the album, playlist, artist or genre a queue was started from, if there is one.
+  /// Live queues carry the item itself; restored queues only carry its id (wantsItem).
+  static String? _sourceItemId(QueueItemSource source) {
+    final item = source.item;
+    if (item != null) {
+      final dynamic type = item.type;
+      // a single track is not a playlist, album or artist
+      return type?.toString() == 'Audio' ? null : item.id.raw;
+    }
+    return source.wantsItem ? source.id : null;
+  }
+
   /// Collects the most recent distinct albums, playlists, artists and genres, newest first.
   /// A short status string is saved too, so the widget can say why the list is empty.
   static Future<void> _updateRecents(SharedPreferences prefs) async {
@@ -120,17 +132,15 @@ class HomeWidgetService {
 
       // 1. what is playing now
       final currentQueue = queueService.getQueue();
-      if (currentQueue.trackCount > 0 && currentQueue.source.wantsItem) {
-        add(currentQueue.source.id);
-      }
+      if (currentQueue.trackCount > 0) add(_sourceItemId(currentQueue.source));
 
       // 2. what was played this session, newest first: the queue source, or the track's album if the source
       // is not an item (for example when playing from the Tracks tab)
       final history = GetIt.instance<PlaybackHistoryService>().history;
       for (final entry in history.reversed) {
-        final source = entry.item.source;
-        if (source.wantsItem) {
-          add(source.id);
+        final sourceId = _sourceItemId(entry.item.source);
+        if (sourceId != null) {
+          add(sourceId);
         } else {
           add(_albumIdOf(entry.item.baseItem));
         }
@@ -138,7 +148,7 @@ class HomeWidgetService {
 
       // 3. earlier saved queues
       for (final queue in queueService.getRecentQueueHistory()) {
-        if (queue.source.wantsItem) add(queue.source.id);
+        add(_sourceItemId(queue.source));
       }
 
       final entries = <Map<String, String>>[];
