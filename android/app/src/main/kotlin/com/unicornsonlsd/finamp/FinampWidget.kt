@@ -47,6 +47,7 @@ import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 
+private val COMPACT = DpSize(250.dp, 60.dp)
 private val SMALL = DpSize(110.dp, 110.dp)
 private val WIDE = DpSize(250.dp, 110.dp)
 private val WIDE_TALL = DpSize(250.dp, 220.dp)
@@ -61,7 +62,7 @@ private val TILE = 48.dp
 private const val ROW_TILES = 5
 
 class FinampWidget : GlanceAppWidget() {
-    override val sizeMode: SizeMode = SizeMode.Responsive(setOf(SMALL, WIDE, WIDE_TALL, LARGE))
+    override val sizeMode: SizeMode = SizeMode.Responsive(setOf(COMPACT, SMALL, WIDE, WIDE_TALL, LARGE))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         // Load once up front, then observe: update() does not re-run this while a session is active.
@@ -104,16 +105,21 @@ private fun mediaKey(context: Context, keyCode: Int): Action =
         },
     )
 
-// Translucent tinted card with a white sheen and a thin light edge laid over it, then the content with 14dp padding.
+// Translucent tinted card with a white sheen and a thin light edge laid over it, then the content with padding.
 @Composable
-private fun GlassCard(bg: ColorProvider, content: @Composable () -> Unit) {
-    Box(modifier = GlanceModifier.fillMaxSize().background(bg).cornerRadius(28.dp)) {
+private fun GlassCard(
+    bg: ColorProvider,
+    padding: Dp = 14.dp,
+    radius: Dp = 28.dp,
+    content: @Composable () -> Unit,
+) {
+    Box(modifier = GlanceModifier.fillMaxSize().background(bg).cornerRadius(radius)) {
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
                 .background(ImageProvider(R.drawable.widget_glass_overlay)),
         ) {}
-        Box(modifier = GlanceModifier.fillMaxSize().padding(14.dp)) {
+        Box(modifier = GlanceModifier.fillMaxSize().padding(padding)) {
             content()
         }
     }
@@ -123,6 +129,7 @@ private fun GlassCard(bg: ColorProvider, content: @Composable () -> Unit) {
 private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, recents: List<RecentTile>) {
     val size = LocalSize.current
     val wide = size.width >= WIDE.width
+    val compact = wide && size.height < WIDE.height
     val showGrid = wide && size.height >= LARGE.height && recents.isNotEmpty()
     val showRow = wide && !showGrid && size.height >= WIDE_TALL.height && recents.isNotEmpty()
     val accent = art.accent
@@ -134,7 +141,11 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
     val title = if (data.hasTrack) data.title else "Finamp"
     val artist = if (data.hasTrack) data.artist else "Nothing playing"
 
-    if (wide) {
+    if (compact) {
+        GlassCard(bg, padding = 8.dp, radius = 24.dp) {
+            CompactPlayer(context, data, art, title, artist, fg, fgInt, bgInt)
+        }
+    } else if (wide) {
         GlassCard(bg) {
             if (showGrid || showRow) {
                 Column(modifier = GlanceModifier.fillMaxSize()) {
@@ -203,6 +214,43 @@ private fun Divider(fgInt: Int) {
             .height(2.dp)
             .background(ImageProvider(R.drawable.widget_divider_groove)),
     ) {}
+}
+
+// One-row layout: art, title and artist, previous/play/next, then the logo, all centred vertically.
+@Composable
+private fun CompactPlayer(
+    context: Context,
+    data: WidgetData,
+    art: ResolvedArt,
+    title: String,
+    artist: String,
+    fg: ColorProvider,
+    fgInt: Int,
+    bgInt: Int,
+) {
+    Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        ArtView(art, 44.dp, fgInt, GlanceModifier.clickable(openApp(context)), 16.dp)
+        Spacer(modifier = GlanceModifier.width(10.dp))
+        Column(modifier = GlanceModifier.defaultWeight()) {
+            Text(
+                text = title,
+                style = TextStyle(color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                maxLines = 1,
+            )
+            Text(
+                text = artist,
+                style = TextStyle(color = fg, fontSize = 13.sp),
+                maxLines = 1,
+            )
+        }
+        ControlIcon(R.drawable.ic_widget_previous, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS), 32.dp)
+        Spacer(modifier = GlanceModifier.width(4.dp))
+        PlayButton(context, data, fgInt, bgInt, 38.dp)
+        Spacer(modifier = GlanceModifier.width(4.dp))
+        ControlIcon(R.drawable.ic_widget_next, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT), 32.dp)
+        Spacer(modifier = GlanceModifier.width(8.dp))
+        Logo(fgInt, 20.dp)
+    }
 }
 
 // Art top-left aligned with the title, logo top-right, previous/play/next at the bottom.
@@ -321,21 +369,27 @@ private fun RecentTileView(context: Context, tile: RecentTile, fgInt: Int, fg: C
 }
 
 @Composable
-private fun ArtView(art: ResolvedArt, size: Dp, placeholderTint: Int, modifier: GlanceModifier) {
+private fun ArtView(
+    art: ResolvedArt,
+    size: Dp,
+    placeholderTint: Int,
+    modifier: GlanceModifier,
+    radius: Dp = 14.dp,
+) {
     val bmp = art.bitmap
     if (bmp != null) {
         Image(
             provider = ImageProvider(bmp),
             contentDescription = "Album art",
             contentScale = ContentScale.Crop,
-            modifier = modifier.size(size).cornerRadius(14.dp),
+            modifier = modifier.size(size).cornerRadius(radius),
         )
     } else {
         Box(
             modifier = modifier
                 .size(size)
                 .background(ColorProvider(Color(placeholderTint).copy(alpha = 0.2f)))
-                .cornerRadius(14.dp),
+                .cornerRadius(radius),
         ) {}
     }
 }
