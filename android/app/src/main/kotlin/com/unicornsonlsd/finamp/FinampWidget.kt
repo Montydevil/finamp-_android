@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.view.KeyEvent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -43,8 +45,6 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private val SMALL = DpSize(110.dp, 110.dp)
 private val WIDE = DpSize(250.dp, 110.dp)
@@ -57,9 +57,15 @@ class FinampWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(setOf(SMALL, WIDE))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val data = WidgetData.load(context)
-        val art = withContext(Dispatchers.IO) { WidgetArt.resolve(context, data.artUri) }
-        provideContent { WidgetContent(context, data, art) }
+        // Load once up front, then observe: update() does not re-run this while a session is active.
+        WidgetStore.refresh(context)
+        provideContent {
+            val snapshot by WidgetStore.state.collectAsState()
+            val current = snapshot
+            if (current != null) {
+                WidgetContent(context, current.data, current.art)
+            }
+        }
     }
 }
 

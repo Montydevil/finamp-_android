@@ -22,6 +22,7 @@ object WidgetChannel {
                 "update" -> {
                     scope.launch {
                         try {
+                            WidgetStore.refresh(app)
                             FinampWidget().updateAll(app)
                         } catch (e: Exception) {
                             Log.e(LOG_TAG, "Widget update failed", e)
