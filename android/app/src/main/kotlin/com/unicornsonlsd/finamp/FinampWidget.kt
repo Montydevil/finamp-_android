@@ -190,14 +190,14 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
     }
 }
 
-// Thin separator above the recents, in the text colour at low opacity.
+// Engraved groove above the recents: a dark line with a light highlight just below it, both fading out at the ends.
 @Composable
 private fun Divider(fgInt: Int) {
     Box(
         modifier = GlanceModifier
             .fillMaxWidth()
-            .height(1.dp)
-            .background(ColorProvider(Color(fgInt).copy(alpha = 0.25f))),
+            .height(2.dp)
+            .background(ImageProvider(R.drawable.widget_divider_groove)),
     ) {}
 }
 
