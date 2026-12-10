@@ -63,17 +63,7 @@ class FinampWidget : GlanceAppWidget() {
             val snapshot by WidgetStore.state.collectAsState()
             val current = snapshot
             if (current != null) {
-                Box(modifier = GlanceModifier.fillMaxSize()) {
-                    WidgetContent(context, current.data, current.art)
-                    // TEMPORARY debug line, removed once the stale-update cause is found.
-                    Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            text = current.debug,
-                            style = TextStyle(color = ColorProvider(Color.Red), fontSize = 8.sp),
-                            maxLines = 1,
-                        )
-                    }
-                }
+                WidgetContent(context, current.data, current.art)
             }
         }
     }
@@ -110,7 +100,7 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt) 
 
     if (wide) {
         Box(modifier = GlanceModifier.fillMaxSize().background(bg).cornerRadius(28.dp).padding(14.dp)) {
-            Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.Top) {
                 ArtView(art, 84.dp, fgInt, GlanceModifier.clickable(openApp(context)))
                 Spacer(modifier = GlanceModifier.width(14.dp))
                 Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
@@ -131,11 +121,11 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt) 
                     }
                     Spacer(modifier = GlanceModifier.defaultWeight())
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        ControlIcon(R.drawable.ic_widget_previous, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS), 32.dp)
-                        Spacer(modifier = GlanceModifier.width(10.dp))
-                        PlayButton(context, data, fgInt, bgInt, 44.dp)
-                        Spacer(modifier = GlanceModifier.width(10.dp))
-                        ControlIcon(R.drawable.ic_widget_next, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT), 32.dp)
+                        ControlIcon(R.drawable.ic_widget_previous, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS), 38.dp)
+                        Spacer(modifier = GlanceModifier.width(12.dp))
+                        PlayButton(context, data, fgInt, bgInt, 52.dp)
+                        Spacer(modifier = GlanceModifier.width(12.dp))
+                        ControlIcon(R.drawable.ic_widget_next, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT), 38.dp)
                     }
                 }
             }
