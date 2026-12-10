@@ -13,6 +13,7 @@ import 'package:finamp/services/item_by_id_provider.dart';
 import 'package:finamp/services/item_helper.dart';
 import 'package:finamp/services/jellyfin_api_helper.dart';
 import 'package:finamp/services/music_player_background_task.dart';
+import 'package:finamp/services/playback_history_service.dart';
 import 'package:finamp/services/queue_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
@@ -93,11 +94,7 @@ class HomeWidgetService {
         await prefs.setString('finamp_widget_art_uri', artUri ?? '');
       }
       await prefs.setString('finamp_widget_state', state);
-      try {
-        await _updateRecents(prefs);
-      } catch (e) {
-        _log.fine('Could not update widget recents: $e');
-      }
+      await _updateRecents(prefs);
       await prefs.setString('finamp_widget_tick', DateTime.now().microsecondsSinceEpoch.toString());
     } catch (e) {
       _log.warning('Failed to save home screen widget state: $e');
@@ -110,29 +107,69 @@ class HomeWidgetService {
     }
   }
 
-  /// Collects the most recent distinct album/playlist/artist/genre sources, newest first.
+  /// Collects the most recent distinct albums, playlists, artists and genres, newest first.
+  /// A short status string is saved too, so the widget can say why the list is empty.
   static Future<void> _updateRecents(SharedPreferences prefs) async {
-    final queueService = GetIt.instance<QueueService>();
-    final sources = <QueueItemSource>[];
-    final currentQueue = queueService.getQueue();
-    if (currentQueue.trackCount > 0) {
-      sources.add(currentQueue.source);
-    }
-    sources.addAll(queueService.getRecentQueueHistory().map((queue) => queue.source));
+    String status;
+    try {
+      final queueService = GetIt.instance<QueueService>();
+      final ids = <String>[];
+      void add(String? id) {
+        if (id != null && id.isNotEmpty && !ids.contains(id)) ids.add(id);
+      }
 
-    final seen = <String>{};
-    final entries = <Map<String, String>>[];
-    for (final source in sources) {
-      if (!source.wantsItem || !seen.add(source.id)) continue;
-      final entry = await _recentEntry(source.id);
-      if (entry != null) entries.add(entry);
-      if (entries.length >= _maxRecents) break;
-    }
+      // 1. what is playing now
+      final currentQueue = queueService.getQueue();
+      if (currentQueue.trackCount > 0 && currentQueue.source.wantsItem) {
+        add(currentQueue.source.id);
+      }
 
-    final json = jsonEncode(entries);
-    if (json != _lastRecentsJson) {
-      _lastRecentsJson = json;
-      await prefs.setString('finamp_widget_recents', json);
+      // 2. what was played this session, newest first: the queue source, or the track's album if the source
+      // is not an item (for example when playing from the Tracks tab)
+      final history = GetIt.instance<PlaybackHistoryService>().history;
+      for (final entry in history.reversed) {
+        final source = entry.item.source;
+        if (source.wantsItem) {
+          add(source.id);
+        } else {
+          add(_albumIdOf(entry.item.baseItem));
+        }
+      }
+
+      // 3. earlier saved queues
+      for (final queue in queueService.getRecentQueueHistory()) {
+        if (queue.source.wantsItem) add(queue.source.id);
+      }
+
+      final entries = <Map<String, String>>[];
+      for (final id in ids) {
+        final entry = await _recentEntry(id);
+        if (entry != null) entries.add(entry);
+        if (entries.length >= _maxRecents) break;
+      }
+
+      status = 'candidates=${ids.length} shown=${entries.length} history=${history.length}';
+      final json = jsonEncode(entries);
+      if (json != _lastRecentsJson) {
+        _lastRecentsJson = json;
+        await prefs.setString('finamp_widget_recents', json);
+      }
+    } catch (e) {
+      final text = e.toString();
+      status = 'error: ${text.length > 80 ? text.substring(0, 80) : text}';
+      _log.warning('Could not update widget recents: $e');
+    }
+    await prefs.setString('finamp_widget_recents_status', status);
+  }
+
+  static String? _albumIdOf(BaseItemDto track) {
+    final dynamic albumId = track.albumId;
+    if (albumId == null) return null;
+    if (albumId is String) return albumId;
+    try {
+      return (albumId as dynamic).raw as String?;
+    } catch (_) {
+      return albumId.toString();
     }
   }
 
