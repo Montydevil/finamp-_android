@@ -123,10 +123,13 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
                 Column(modifier = GlanceModifier.fillMaxSize()) {
                     WidePlayer(
                         context, data, art, title, artist, fg, fgInt, bgInt,
-                        GlanceModifier.fillMaxWidth().height(112.dp),
-                        48.dp, 36.dp,
+                        GlanceModifier.fillMaxWidth().height(116.dp),
+                        48.dp, 36.dp, 92.dp,
                     )
-                    Spacer(modifier = GlanceModifier.height(10.dp))
+                    // flexible gap: the recents sit at the bottom, so the space below them matches the top padding
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Divider(fgInt)
+                    Spacer(modifier = GlanceModifier.height(8.dp))
                     if (showGrid) {
                         RecentsGrid(context, recents, fgInt, fg)
                     } else {
@@ -134,7 +137,7 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
                     }
                 }
             } else {
-                WidePlayer(context, data, art, title, artist, fg, fgInt, bgInt, GlanceModifier.fillMaxSize(), 52.dp, 38.dp)
+                WidePlayer(context, data, art, title, artist, fg, fgInt, bgInt, GlanceModifier.fillMaxSize(), 52.dp, 38.dp, 84.dp)
             }
         }
     } else {
@@ -153,7 +156,8 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
                         }
                     }
                 }
-                Spacer(modifier = GlanceModifier.height(10.dp))
+                // flexible gap: the title and artist sit at the bottom, matching the top padding
+                Spacer(modifier = GlanceModifier.defaultWeight())
                 Text(
                     text = title,
                     style = TextStyle(color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold),
@@ -167,6 +171,17 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
             }
         }
     }
+}
+
+// Thin separator above the recents, in the text colour at low opacity.
+@Composable
+private fun Divider(fgInt: Int) {
+    Box(
+        modifier = GlanceModifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(ColorProvider(Color(fgInt).copy(alpha = 0.25f))),
+    ) {}
 }
 
 // Art top-left aligned with the title, logo top-right, previous/play/next at the bottom.
@@ -183,9 +198,10 @@ private fun WidePlayer(
     modifier: GlanceModifier,
     playSize: Dp,
     skipSize: Dp,
+    artSize: Dp,
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.Top) {
-        ArtView(art, 84.dp, fgInt, GlanceModifier.clickable(openApp(context)))
+        ArtView(art, artSize, fgInt, GlanceModifier.clickable(openApp(context)))
         Spacer(modifier = GlanceModifier.width(14.dp))
         Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
