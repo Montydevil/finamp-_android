@@ -49,7 +49,7 @@ import androidx.glance.unit.ColorProvider
 
 private val SMALL = DpSize(110.dp, 110.dp)
 private val WIDE = DpSize(250.dp, 110.dp)
-private val WIDE_TALL = DpSize(250.dp, 210.dp)
+private val WIDE_TALL = DpSize(250.dp, 220.dp)
 private val LARGE = DpSize(250.dp, 350.dp)
 
 // Card colour while nothing is playing (translucent grey, like the Spotify widget).
@@ -57,7 +57,7 @@ private val IDLE_BG = 0xCC707070.toInt()
 private val WHITE = 0xFFFFFFFF.toInt()
 
 private val TILE = 48.dp
-private val TILE_GAP = 8.dp
+private const val ROW_TILES = 5
 
 class FinampWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(setOf(SMALL, WIDE, WIDE_TALL, LARGE))
@@ -130,7 +130,7 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
                     if (showGrid) {
                         RecentsGrid(context, recents, fgInt, fg)
                     } else {
-                        RecentsRow(context, recents, size.width, fgInt, fg)
+                        RecentsRow(context, recents, fgInt, fg)
                     }
                 }
             } else {
@@ -215,18 +215,17 @@ private fun WidePlayer(
     }
 }
 
-// One row of square tiles, as many as fit across the widget (up to 9).
+// One row of five square tiles with the item name under each.
 @Composable
-private fun RecentsRow(context: Context, recents: List<RecentTile>, width: Dp, fgInt: Int, fg: ColorProvider) {
-    val fit = ((width.value - 28f + TILE_GAP.value) / (TILE.value + TILE_GAP.value)).toInt().coerceIn(1, 9)
-    val shown = recents.take(fit)
+private fun RecentsRow(context: Context, recents: List<RecentTile>, fgInt: Int, fg: ColorProvider) {
+    val shown = recents.take(ROW_TILES)
     Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         shown.forEach { tile ->
             Column(modifier = GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                RecentTileView(context, tile, fgInt, fg, false)
+                RecentTileView(context, tile, fgInt, fg)
             }
         }
-        repeat(fit - shown.size) {
+        repeat(ROW_TILES - shown.size) {
             Column(modifier = GlanceModifier.defaultWeight()) {}
         }
     }
@@ -241,7 +240,7 @@ private fun RecentsGrid(context: Context, recents: List<RecentTile>, fgInt: Int,
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 rowTiles.forEach { tile ->
                     Column(modifier = GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        RecentTileView(context, tile, fgInt, fg, true)
+                        RecentTileView(context, tile, fgInt, fg)
                     }
                 }
                 repeat(3 - rowTiles.size) {
@@ -254,9 +253,9 @@ private fun RecentsGrid(context: Context, recents: List<RecentTile>, fgInt: Int,
 }
 
 @Composable
-private fun RecentTileView(context: Context, tile: RecentTile, fgInt: Int, fg: ColorProvider, showLabel: Boolean) {
+private fun RecentTileView(context: Context, tile: RecentTile, fgInt: Int, fg: ColorProvider) {
     Column(
-        modifier = GlanceModifier.clickable(openItem(context, tile.id)),
+        modifier = GlanceModifier.fillMaxWidth().clickable(openItem(context, tile.id)),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val bmp = tile.bitmap
@@ -275,14 +274,12 @@ private fun RecentTileView(context: Context, tile: RecentTile, fgInt: Int, fg: C
                     .cornerRadius(8.dp),
             ) {}
         }
-        if (showLabel) {
-            Text(
-                text = tile.name,
-                style = TextStyle(color = fg, fontSize = 10.sp, textAlign = TextAlign.Center),
-                maxLines = 1,
-                modifier = GlanceModifier.width(64.dp),
-            )
-        }
+        Text(
+            text = tile.name,
+            style = TextStyle(color = fg, fontSize = 10.sp, textAlign = TextAlign.Center),
+            maxLines = 1,
+            modifier = GlanceModifier.fillMaxWidth(),
+        )
     }
 }
 
