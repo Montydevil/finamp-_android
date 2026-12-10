@@ -111,7 +111,7 @@ class HomeWidgetService {
     }
   }
 
-  /// The id of the album, playlist, artist or genre a queue was started from, if there is one.
+  /// The id of the item a queue was started from, if there is one.
   /// Live queues carry the item itself; restored queues only carry its id (wantsItem).
   /// The item type is checked again in _recentEntry, which is what keeps tracks and genres out.
   static String? _sourceItemId(QueueItemSource source) {
@@ -125,6 +125,7 @@ class HomeWidgetService {
   }
 
   /// Collects the most recent distinct albums, playlists and artists, newest first.
+  /// Plays that did not start from one of those (a single track, for example) are ignored.
   /// A short status string is saved too, so the widget can say why the list is empty.
   static Future<void> _updateRecents(SharedPreferences prefs) async {
     String status;
@@ -139,16 +140,10 @@ class HomeWidgetService {
       final currentQueue = queueService.getQueue();
       if (currentQueue.trackCount > 0) add(_sourceItemId(currentQueue.source));
 
-      // 2. what was played this session, newest first: the queue source, or the track's album if the source
-      // is not an item (for example when playing from the Tracks tab)
+      // 2. what was played this session, newest first
       final history = GetIt.instance<PlaybackHistoryService>().history;
       for (final entry in history.reversed) {
-        final sourceId = _sourceItemId(entry.item.source);
-        if (sourceId != null) {
-          add(sourceId);
-        } else {
-          add(_albumIdOf(entry.item.baseItem));
-        }
+        add(_sourceItemId(entry.item.source));
       }
 
       // 3. earlier saved queues
@@ -175,17 +170,6 @@ class HomeWidgetService {
       _log.warning('Could not update widget recents: $e');
     }
     await prefs.setString('finamp_widget_recents_status', status);
-  }
-
-  static String? _albumIdOf(BaseItemDto track) {
-    final dynamic albumId = track.albumId;
-    if (albumId == null) return null;
-    if (albumId is String) return albumId;
-    try {
-      return (albumId as dynamic).raw as String?;
-    } catch (_) {
-      return albumId.toString();
-    }
   }
 
   static Future<Map<String, String>?> _recentEntry(String id) async {
