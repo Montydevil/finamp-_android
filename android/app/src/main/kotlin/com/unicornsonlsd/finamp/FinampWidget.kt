@@ -161,7 +161,7 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
         GlassCard(bg) {
             Column(modifier = GlanceModifier.fillMaxSize()) {
                 Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                    ArtView(art, 80.dp, fgInt, GlanceModifier.clickable(openApp(context)))
+                    ArtView(art, 80.dp, fgInt, GlanceModifier.clickable(openApp(context), R.drawable.widget_ripple_round))
                     Spacer(modifier = GlanceModifier.defaultWeight())
                     Column(horizontalAlignment = Alignment.End) {
                         Logo(fgInt, 20.dp)
@@ -218,7 +218,7 @@ private fun WidePlayer(
     artSize: Dp,
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.Top) {
-        ArtView(art, artSize, fgInt, GlanceModifier.clickable(openApp(context)))
+        ArtView(art, artSize, fgInt, GlanceModifier.clickable(openApp(context), R.drawable.widget_ripple_round))
         Spacer(modifier = GlanceModifier.width(14.dp))
         Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -288,7 +288,7 @@ private fun RecentsGrid(context: Context, recents: List<RecentTile>, fgInt: Int,
 @Composable
 private fun RecentTileView(context: Context, tile: RecentTile, fgInt: Int, fg: ColorProvider) {
     Column(
-        modifier = GlanceModifier.fillMaxWidth().clickable(openItem(context, tile.id)),
+        modifier = GlanceModifier.fillMaxWidth().clickable(openItem(context, tile.id), R.drawable.widget_ripple_round),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val bmp = tile.bitmap
@@ -349,7 +349,7 @@ private fun Logo(tint: Int, size: Dp) {
 
 @Composable
 private fun ControlIcon(resId: Int, tint: Int, action: Action, size: Dp) {
-    Box(modifier = GlanceModifier.size(size).clickable(action), contentAlignment = Alignment.Center) {
+    Box(modifier = GlanceModifier.size(size).clickable(action, R.drawable.widget_ripple_circle), contentAlignment = Alignment.Center) {
         Image(
             provider = ImageProvider(resId),
             contentDescription = null,
@@ -373,7 +373,7 @@ private fun PlayButton(context: Context, data: WidgetData, fgInt: Int, bgInt: In
             .size(size)
             .background(ColorProvider(Color(fgInt)))
             .cornerRadius(size / 2)
-            .clickable(action),
+            .clickable(action, R.drawable.widget_ripple_circle),
         contentAlignment = Alignment.Center,
     ) {
         Image(
