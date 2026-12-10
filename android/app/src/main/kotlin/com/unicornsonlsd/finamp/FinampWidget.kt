@@ -43,18 +43,24 @@ import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
+import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 
 private val SMALL = DpSize(110.dp, 110.dp)
 private val WIDE = DpSize(250.dp, 110.dp)
+private val WIDE_TALL = DpSize(250.dp, 190.dp)
+private val LARGE = DpSize(250.dp, 350.dp)
 
 // Card colour while nothing is playing (translucent grey, like the Spotify widget).
 private val IDLE_BG = 0xCC707070.toInt()
 private val WHITE = 0xFFFFFFFF.toInt()
 
+private val TILE = 48.dp
+private val TILE_GAP = 8.dp
+
 class FinampWidget : GlanceAppWidget() {
-    override val sizeMode: SizeMode = SizeMode.Responsive(setOf(SMALL, WIDE))
+    override val sizeMode: SizeMode = SizeMode.Responsive(setOf(SMALL, WIDE, WIDE_TALL, LARGE))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         // Load once up front, then observe: update() does not re-run this while a session is active.
@@ -63,7 +69,7 @@ class FinampWidget : GlanceAppWidget() {
             val snapshot by WidgetStore.state.collectAsState()
             val current = snapshot
             if (current != null) {
-                WidgetContent(context, current.data, current.art)
+                WidgetContent(context, current.data, current.art, current.recents)
             }
         }
     }
@@ -72,6 +78,16 @@ class FinampWidget : GlanceAppWidget() {
 private fun openApp(context: Context): Action =
     actionStartActivity(
         Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        },
+    )
+
+// Opens Finamp with a finamp://widget/play/<id> link, which the Dart side turns into playback.
+private fun openItem(context: Context, itemId: String): Action =
+    actionStartActivity(
+        Intent(context, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = Uri.parse("finamp://widget/play/$itemId")
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
         },
     )
@@ -88,8 +104,11 @@ private fun mediaKey(context: Context, keyCode: Int): Action =
     )
 
 @Composable
-private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt) {
-    val wide = LocalSize.current.width >= WIDE.width
+private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, recents: List<RecentTile>) {
+    val size = LocalSize.current
+    val wide = size.width >= WIDE.width
+    val showGrid = wide && size.height >= LARGE.height && recents.isNotEmpty()
+    val showRow = wide && !showGrid && size.height >= WIDE_TALL.height && recents.isNotEmpty()
     val accent = art.accent
     val bgInt = if (data.isPlaying && accent != null) accent else IDLE_BG
     val fgInt = if (data.isPlaying && accent != null) WidgetArt.onColor(accent) else WHITE
@@ -100,34 +119,21 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt) 
 
     if (wide) {
         Box(modifier = GlanceModifier.fillMaxSize().background(bg).cornerRadius(28.dp).padding(14.dp)) {
-            Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.Top) {
-                ArtView(art, 84.dp, fgInt, GlanceModifier.clickable(openApp(context)))
-                Spacer(modifier = GlanceModifier.width(14.dp))
-                Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
-                    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                        Column(modifier = GlanceModifier.defaultWeight()) {
-                            Text(
-                                text = title,
-                                style = TextStyle(color = fg, fontSize = 17.sp, fontWeight = FontWeight.Bold),
-                                maxLines = 1,
-                            )
-                            Text(
-                                text = artist,
-                                style = TextStyle(color = fg, fontSize = 14.sp),
-                                maxLines = 1,
-                            )
-                        }
-                        Logo(fgInt, 22.dp)
-                    }
-                    Spacer(modifier = GlanceModifier.defaultWeight())
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ControlIcon(R.drawable.ic_widget_previous, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS), 38.dp)
-                        Spacer(modifier = GlanceModifier.width(12.dp))
-                        PlayButton(context, data, fgInt, bgInt, 52.dp)
-                        Spacer(modifier = GlanceModifier.width(12.dp))
-                        ControlIcon(R.drawable.ic_widget_next, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT), 38.dp)
+            if (showGrid || showRow) {
+                Column(modifier = GlanceModifier.fillMaxSize()) {
+                    WidePlayer(
+                        context, data, art, title, artist, fg, fgInt, bgInt,
+                        GlanceModifier.fillMaxWidth().height(96.dp),
+                    )
+                    Spacer(modifier = GlanceModifier.height(10.dp))
+                    if (showGrid) {
+                        RecentsGrid(context, recents, fgInt, fg)
+                    } else {
+                        RecentsRow(context, recents, size.width, fgInt, fg)
                     }
                 }
+            } else {
+                WidePlayer(context, data, art, title, artist, fg, fgInt, bgInt, GlanceModifier.fillMaxSize())
             }
         }
     } else {
@@ -158,6 +164,121 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt) 
                     maxLines = 1,
                 )
             }
+        }
+    }
+}
+
+// Art top-left aligned with the title, logo top-right, previous/play/next at the bottom.
+@Composable
+private fun WidePlayer(
+    context: Context,
+    data: WidgetData,
+    art: ResolvedArt,
+    title: String,
+    artist: String,
+    fg: ColorProvider,
+    fgInt: Int,
+    bgInt: Int,
+    modifier: GlanceModifier,
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.Top) {
+        ArtView(art, 84.dp, fgInt, GlanceModifier.clickable(openApp(context)))
+        Spacer(modifier = GlanceModifier.width(14.dp))
+        Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Column(modifier = GlanceModifier.defaultWeight()) {
+                    Text(
+                        text = title,
+                        style = TextStyle(color = fg, fontSize = 17.sp, fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = artist,
+                        style = TextStyle(color = fg, fontSize = 14.sp),
+                        maxLines = 1,
+                    )
+                }
+                Logo(fgInt, 22.dp)
+            }
+            Spacer(modifier = GlanceModifier.defaultWeight())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ControlIcon(R.drawable.ic_widget_previous, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS), 38.dp)
+                Spacer(modifier = GlanceModifier.width(12.dp))
+                PlayButton(context, data, fgInt, bgInt, 52.dp)
+                Spacer(modifier = GlanceModifier.width(12.dp))
+                ControlIcon(R.drawable.ic_widget_next, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT), 38.dp)
+            }
+        }
+    }
+}
+
+// One row of square tiles, as many as fit across the widget (up to 9).
+@Composable
+private fun RecentsRow(context: Context, recents: List<RecentTile>, width: Dp, fgInt: Int, fg: ColorProvider) {
+    val fit = ((width.value - 28f + TILE_GAP.value) / (TILE.value + TILE_GAP.value)).toInt().coerceIn(1, 9)
+    val shown = recents.take(fit)
+    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        shown.forEach { tile ->
+            Column(modifier = GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                RecentTileView(context, tile, fgInt, fg, false)
+            }
+        }
+        repeat(fit - shown.size) {
+            Column(modifier = GlanceModifier.defaultWeight()) {}
+        }
+    }
+}
+
+// 3x3 grid of square tiles with the item name under each.
+@Composable
+private fun RecentsGrid(context: Context, recents: List<RecentTile>, fgInt: Int, fg: ColorProvider) {
+    val rows = recents.take(9).chunked(3)
+    Column(modifier = GlanceModifier.fillMaxWidth()) {
+        rows.forEach { rowTiles ->
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                rowTiles.forEach { tile ->
+                    Column(modifier = GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        RecentTileView(context, tile, fgInt, fg, true)
+                    }
+                }
+                repeat(3 - rowTiles.size) {
+                    Column(modifier = GlanceModifier.defaultWeight()) {}
+                }
+            }
+            Spacer(modifier = GlanceModifier.height(4.dp))
+        }
+    }
+}
+
+@Composable
+private fun RecentTileView(context: Context, tile: RecentTile, fgInt: Int, fg: ColorProvider, showLabel: Boolean) {
+    Column(
+        modifier = GlanceModifier.clickable(openItem(context, tile.id)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val bmp = tile.bitmap
+        if (bmp != null) {
+            Image(
+                provider = ImageProvider(bmp),
+                contentDescription = tile.name,
+                contentScale = ContentScale.Crop,
+                modifier = GlanceModifier.size(TILE).cornerRadius(8.dp),
+            )
+        } else {
+            Box(
+                modifier = GlanceModifier
+                    .size(TILE)
+                    .background(ColorProvider(Color(fgInt).copy(alpha = 0.2f)))
+                    .cornerRadius(8.dp),
+            ) {}
+        }
+        if (showLabel) {
+            Text(
+                text = tile.name,
+                style = TextStyle(color = fg, fontSize = 10.sp, textAlign = TextAlign.Center),
+                maxLines = 1,
+                modifier = GlanceModifier.width(64.dp),
+            )
         }
     }
 }
