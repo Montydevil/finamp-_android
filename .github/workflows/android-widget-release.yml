@@ -60,7 +60,7 @@ jobs:
         } > android/key.properties
 
     - run: flutter pub get
-    - run: flutter build apk --release --no-pub
+    - run: flutter build apk --release
 
     - name: Rename APK
       run: mv build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/finamp-widget.apk
