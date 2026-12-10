@@ -140,7 +140,7 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
         Box(modifier = GlanceModifier.fillMaxSize().background(bg).cornerRadius(28.dp).padding(14.dp)) {
             Column(modifier = GlanceModifier.fillMaxSize()) {
                 Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                    ArtView(art, 56.dp, fgInt, GlanceModifier.clickable(openApp(context)))
+                    ArtView(art, 80.dp, fgInt, GlanceModifier.clickable(openApp(context)))
                     Spacer(modifier = GlanceModifier.defaultWeight())
                     Column(horizontalAlignment = Alignment.End) {
                         Logo(fgInt, 20.dp)
