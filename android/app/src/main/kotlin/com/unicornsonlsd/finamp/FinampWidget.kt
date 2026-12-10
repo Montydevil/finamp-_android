@@ -146,12 +146,16 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
                     // fixed gap: equals the 14dp top and left gaps around the art
                     Spacer(modifier = GlanceModifier.height(14.dp))
                     Divider(fgInt)
-                    Spacer(modifier = GlanceModifier.height(8.dp))
+                    // recents are centred below the divider: 14dp here matches the card's 14dp bottom padding,
+                    // and the two flexible spacers share any leftover height equally
+                    Spacer(modifier = GlanceModifier.height(14.dp))
+                    Spacer(modifier = GlanceModifier.defaultWeight())
                     if (showGrid) {
                         RecentsGrid(context, recents, fgInt, fg)
                     } else {
                         RecentsRow(context, recents, fgInt, fg)
                     }
+                    Spacer(modifier = GlanceModifier.defaultWeight())
                 }
             } else {
                 WidePlayer(context, data, art, title, artist, fg, fgInt, bgInt, GlanceModifier.fillMaxSize(), 52.dp, 38.dp, 84.dp)
