@@ -140,11 +140,11 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
                 Column(modifier = GlanceModifier.fillMaxSize()) {
                     WidePlayer(
                         context, data, art, title, artist, fg, fgInt, bgInt,
-                        GlanceModifier.fillMaxWidth().height(116.dp),
-                        48.dp, 36.dp, 92.dp,
+                        GlanceModifier.fillMaxWidth().height(100.dp),
+                        48.dp, 36.dp, 100.dp,
                     )
-                    // flexible gap: the recents sit at the bottom, so the space below them matches the top padding
-                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    // fixed gap: equals the 14dp top and left gaps around the art
+                    Spacer(modifier = GlanceModifier.height(14.dp))
                     Divider(fgInt)
                     Spacer(modifier = GlanceModifier.height(8.dp))
                     if (showGrid) {
@@ -324,14 +324,14 @@ private fun ArtView(art: ResolvedArt, size: Dp, placeholderTint: Int, modifier: 
             provider = ImageProvider(bmp),
             contentDescription = "Album art",
             contentScale = ContentScale.Crop,
-            modifier = modifier.size(size).cornerRadius(10.dp),
+            modifier = modifier.size(size).cornerRadius(14.dp),
         )
     } else {
         Box(
             modifier = modifier
                 .size(size)
                 .background(ColorProvider(Color(placeholderTint).copy(alpha = 0.2f)))
-                .cornerRadius(10.dp),
+                .cornerRadius(14.dp),
         ) {}
     }
 }
