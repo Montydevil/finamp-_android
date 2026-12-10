@@ -49,7 +49,7 @@ import androidx.glance.unit.ColorProvider
 
 private val SMALL = DpSize(110.dp, 110.dp)
 private val WIDE = DpSize(250.dp, 110.dp)
-private val WIDE_TALL = DpSize(250.dp, 190.dp)
+private val WIDE_TALL = DpSize(250.dp, 210.dp)
 private val LARGE = DpSize(250.dp, 350.dp)
 
 // Card colour while nothing is playing (translucent grey, like the Spotify widget).
@@ -123,7 +123,8 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
                 Column(modifier = GlanceModifier.fillMaxSize()) {
                     WidePlayer(
                         context, data, art, title, artist, fg, fgInt, bgInt,
-                        GlanceModifier.fillMaxWidth().height(96.dp),
+                        GlanceModifier.fillMaxWidth().height(112.dp),
+                        48.dp, 36.dp,
                     )
                     Spacer(modifier = GlanceModifier.height(10.dp))
                     if (showGrid) {
@@ -133,7 +134,7 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
                     }
                 }
             } else {
-                WidePlayer(context, data, art, title, artist, fg, fgInt, bgInt, GlanceModifier.fillMaxSize())
+                WidePlayer(context, data, art, title, artist, fg, fgInt, bgInt, GlanceModifier.fillMaxSize(), 52.dp, 38.dp)
             }
         }
     } else {
@@ -180,6 +181,8 @@ private fun WidePlayer(
     fgInt: Int,
     bgInt: Int,
     modifier: GlanceModifier,
+    playSize: Dp,
+    skipSize: Dp,
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.Top) {
         ArtView(art, 84.dp, fgInt, GlanceModifier.clickable(openApp(context)))
@@ -202,11 +205,11 @@ private fun WidePlayer(
             }
             Spacer(modifier = GlanceModifier.defaultWeight())
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ControlIcon(R.drawable.ic_widget_previous, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS), 38.dp)
+                ControlIcon(R.drawable.ic_widget_previous, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS), skipSize)
                 Spacer(modifier = GlanceModifier.width(12.dp))
-                PlayButton(context, data, fgInt, bgInt, 52.dp)
+                PlayButton(context, data, fgInt, bgInt, playSize)
                 Spacer(modifier = GlanceModifier.width(12.dp))
-                ControlIcon(R.drawable.ic_widget_next, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT), 38.dp)
+                ControlIcon(R.drawable.ic_widget_next, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT), skipSize)
             }
         }
     }
