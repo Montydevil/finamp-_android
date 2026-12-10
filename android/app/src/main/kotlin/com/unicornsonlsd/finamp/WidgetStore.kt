@@ -5,8 +5,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
 
-data class WidgetSnapshot(val data: WidgetData, val art: ResolvedArt)
+data class WidgetSnapshot(val data: WidgetData, val art: ResolvedArt, val debug: String)
 
 /**
  * Holds the latest widget content. The widget collects [state] inside its composition,
@@ -15,12 +16,18 @@ data class WidgetSnapshot(val data: WidgetData, val art: ResolvedArt)
 object WidgetStore {
     private val _state = MutableStateFlow<WidgetSnapshot?>(null)
     val state: StateFlow<WidgetSnapshot?> = _state
+    private val refreshCount = AtomicInteger(0)
 
     suspend fun refresh(context: Context) {
         val app = context.applicationContext
         val snapshot = withContext(Dispatchers.IO) {
             val data = WidgetData.load(app)
-            WidgetSnapshot(data, WidgetArt.resolve(app, data.artUri))
+            val art = WidgetArt.resolve(app, data.artUri)
+            val tick = app.getSharedPreferences(WidgetKeys.FLUTTER_PREFS, Context.MODE_PRIVATE)
+                .getString(WidgetKeys.TICK, "-") ?: "-"
+            val n = refreshCount.incrementAndGet()
+            val debug = "n=$n tick=${tick.takeLast(5)} st=${data.state} art=${if (art.bitmap != null) "y" else "n"}"
+            WidgetSnapshot(data, art, debug)
         }
         _state.value = snapshot
     }

@@ -63,7 +63,17 @@ class FinampWidget : GlanceAppWidget() {
             val snapshot by WidgetStore.state.collectAsState()
             val current = snapshot
             if (current != null) {
-                WidgetContent(context, current.data, current.art)
+                Box(modifier = GlanceModifier.fillMaxSize()) {
+                    WidgetContent(context, current.data, current.art)
+                    // TEMPORARY debug line, removed once the stale-update cause is found.
+                    Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = current.debug,
+                            style = TextStyle(color = ColorProvider(Color.Red), fontSize = 8.sp),
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
     }
