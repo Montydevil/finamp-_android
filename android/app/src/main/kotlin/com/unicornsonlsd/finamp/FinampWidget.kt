@@ -1,0 +1,226 @@
+package com.unicornsonlsd.finamp
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.view.KeyEvent
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.LocalSize
+import androidx.glance.action.Action
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.actionSendBroadcast
+import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.provideContent
+import androidx.glance.background
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxHeight
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.layout.width
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private val SMALL = DpSize(110.dp, 110.dp)
+private val WIDE = DpSize(250.dp, 110.dp)
+
+// Card colour while nothing is playing (translucent grey, like the Spotify widget).
+private val IDLE_BG = 0xCC707070.toInt()
+private val WHITE = 0xFFFFFFFF.toInt()
+
+class FinampWidget : GlanceAppWidget() {
+    override val sizeMode: SizeMode = SizeMode.Responsive(setOf(SMALL, WIDE))
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val data = WidgetData.load(context)
+        val art = withContext(Dispatchers.IO) { WidgetArt.resolve(context, data.artUri) }
+        provideContent { WidgetContent(context, data, art) }
+    }
+}
+
+private fun openApp(context: Context): Action =
+    actionStartActivity(
+        Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        },
+    )
+
+// Sends a media button press to audio_service's receiver, same path as the notification buttons.
+private fun mediaKey(context: Context, keyCode: Int): Action =
+    actionSendBroadcast(
+        Intent(Intent.ACTION_MEDIA_BUTTON).apply {
+            component = ComponentName(context.packageName, "com.ryanheise.audioservice.MediaButtonReceiver")
+            // Unique data keeps the PendingIntents for each button distinct.
+            data = Uri.parse("finamp-widget://key/$keyCode")
+            putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        },
+    )
+
+@Composable
+private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt) {
+    val wide = LocalSize.current.width >= WIDE.width
+    val accent = art.accent
+    val bgInt = if (data.isPlaying && accent != null) accent else IDLE_BG
+    val fgInt = if (data.isPlaying && accent != null) WidgetArt.onColor(accent) else WHITE
+    val bg = ColorProvider(Color(bgInt))
+    val fg = ColorProvider(Color(fgInt))
+    val title = if (data.hasTrack) data.title else "Finamp"
+    val artist = if (data.hasTrack) data.artist else "Nothing playing"
+
+    if (wide) {
+        Box(modifier = GlanceModifier.fillMaxSize().background(bg).cornerRadius(28.dp).padding(14.dp)) {
+            Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                ArtView(art, 84.dp, fgInt, GlanceModifier.clickable(openApp(context)))
+                Spacer(modifier = GlanceModifier.width(14.dp))
+                Column(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
+                    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                        Column(modifier = GlanceModifier.defaultWeight()) {
+                            Text(
+                                text = title,
+                                style = TextStyle(color = fg, fontSize = 17.sp, fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = artist,
+                                style = TextStyle(color = fg, fontSize = 14.sp),
+                                maxLines = 1,
+                            )
+                        }
+                        Logo(fgInt, 22.dp)
+                    }
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ControlIcon(R.drawable.ic_widget_previous, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS), 32.dp)
+                        Spacer(modifier = GlanceModifier.width(10.dp))
+                        PlayButton(context, data, fgInt, bgInt, 44.dp)
+                        Spacer(modifier = GlanceModifier.width(10.dp))
+                        ControlIcon(R.drawable.ic_widget_next, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT), 32.dp)
+                    }
+                }
+            }
+        }
+    } else {
+        Box(modifier = GlanceModifier.fillMaxSize().background(bg).cornerRadius(28.dp).padding(14.dp)) {
+            Column(modifier = GlanceModifier.fillMaxSize()) {
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    ArtView(art, 56.dp, fgInt, GlanceModifier.clickable(openApp(context)))
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Column(horizontalAlignment = Alignment.End) {
+                        Logo(fgInt, 20.dp)
+                        Spacer(modifier = GlanceModifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PlayButton(context, data, fgInt, bgInt, 38.dp)
+                            Spacer(modifier = GlanceModifier.width(4.dp))
+                            ControlIcon(R.drawable.ic_widget_next, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT), 28.dp)
+                        }
+                    }
+                }
+                Spacer(modifier = GlanceModifier.height(10.dp))
+                Text(
+                    text = title,
+                    style = TextStyle(color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                )
+                Text(
+                    text = artist,
+                    style = TextStyle(color = fg, fontSize = 13.sp),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtView(art: ResolvedArt, size: Dp, placeholderTint: Int, modifier: GlanceModifier) {
+    val bmp = art.bitmap
+    if (bmp != null) {
+        Image(
+            provider = ImageProvider(bmp),
+            contentDescription = "Album art",
+            contentScale = ContentScale.Crop,
+            modifier = modifier.size(size).cornerRadius(10.dp),
+        )
+    } else {
+        Box(
+            modifier = modifier
+                .size(size)
+                .background(ColorProvider(Color(placeholderTint).copy(alpha = 0.2f)))
+                .cornerRadius(10.dp),
+        ) {}
+    }
+}
+
+// Finamp logo (monochrome notification icon), tinted to match the text colour.
+@Composable
+private fun Logo(tint: Int, size: Dp) {
+    Image(
+        provider = ImageProvider(R.mipmap.white),
+        contentDescription = "Finamp",
+        colorFilter = ColorFilter.tint(ColorProvider(Color(tint))),
+        modifier = GlanceModifier.size(size),
+    )
+}
+
+@Composable
+private fun ControlIcon(resId: Int, tint: Int, action: Action, size: Dp) {
+    Box(modifier = GlanceModifier.size(size).clickable(action), contentAlignment = Alignment.Center) {
+        Image(
+            provider = ImageProvider(resId),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(ColorProvider(Color(tint))),
+            modifier = GlanceModifier.size(size * 0.8f),
+        )
+    }
+}
+
+// Round play/pause button. When nothing is loaded or the player is stopped, it opens Finamp instead.
+@Composable
+private fun PlayButton(context: Context, data: WidgetData, fgInt: Int, bgInt: Int, size: Dp) {
+    val action = when (data.state) {
+        "playing" -> mediaKey(context, KeyEvent.KEYCODE_MEDIA_PAUSE)
+        "paused" -> mediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY)
+        else -> openApp(context)
+    }
+    val icon = if (data.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play
+    Box(
+        modifier = GlanceModifier
+            .size(size)
+            .background(ColorProvider(Color(fgInt)))
+            .cornerRadius(size / 2)
+            .clickable(action),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            provider = ImageProvider(icon),
+            contentDescription = if (data.isPlaying) "Pause" else "Play",
+            colorFilter = ColorFilter.tint(ColorProvider(Color(bgInt or 0xFF000000.toInt()))),
+            modifier = GlanceModifier.size(size * 0.55f),
+        )
+    }
+}

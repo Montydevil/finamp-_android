@@ -87,6 +87,24 @@
         android:exported="true">
     </receiver>
 
+    <!-- Home screen widget -->
+    <receiver
+        android:name=".FinampWidgetReceiver"
+        android:label="Finamp"
+        android:exported="true">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/finamp_widget_info" />
+    </receiver>
+    <!-- Starts the listener that refreshes the widget when Dart writes new playback state -->
+    <provider
+        android:name=".WidgetBridgeInitializer"
+        android:authorities="${applicationId}.widgetbridge"
+        android:exported="false" />
+
     <meta-data
       android:name="com.google.android.gms.car.application"
       android:resource="@xml/automotive_app_desc" />
