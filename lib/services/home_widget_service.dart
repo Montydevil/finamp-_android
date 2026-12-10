@@ -37,6 +37,10 @@ class HomeWidgetService {
   static final Map<String, Map<String, String>> _recentCache = {};
   static String _lastRecentsJson = '';
 
+  /// Only these Jellyfin item types are shown as recents. Tracks and everything else are left out.
+  static const _allowedRecentTypes = {'MusicAlbum', 'MusicArtist', 'Playlist'};
+  static final Set<String> _rejectedRecents = {};
+
   static String? _lastLink;
   static DateTime _lastLinkTime = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -109,6 +113,7 @@ class HomeWidgetService {
 
   /// The id of the album, playlist, artist or genre a queue was started from, if there is one.
   /// Live queues carry the item itself; restored queues only carry its id (wantsItem).
+  /// The item type is checked again in _recentEntry, which is what keeps tracks and genres out.
   static String? _sourceItemId(QueueItemSource source) {
     final item = source.item;
     if (item != null) {
@@ -119,7 +124,7 @@ class HomeWidgetService {
     return source.wantsItem ? source.id : null;
   }
 
-  /// Collects the most recent distinct albums, playlists, artists and genres, newest first.
+  /// Collects the most recent distinct albums, playlists and artists, newest first.
   /// A short status string is saved too, so the widget can say why the list is empty.
   static Future<void> _updateRecents(SharedPreferences prefs) async {
     String status;
@@ -184,12 +189,19 @@ class HomeWidgetService {
   }
 
   static Future<Map<String, String>?> _recentEntry(String id) async {
+    if (_rejectedRecents.contains(id)) return null;
     final cached = _recentCache[id];
     if (cached != null && (cached['image'] ?? '').isNotEmpty) return cached;
     try {
       final container = GetIt.instance<ProviderContainer>();
       final item = await container.read(itemByIdProvider(BaseItemId(id)).future);
       if (item == null) return null;
+      // only albums, artists and playlists, never tracks or genres
+      final dynamic type = item.type;
+      if (!_allowedRecentTypes.contains(type?.toString())) {
+        _rejectedRecents.add(id);
+        return null;
+      }
       final image = await _imagePath(item);
       final entry = {'id': id, 'name': item.name ?? '', 'image': image ?? ''};
       _recentCache[id] = entry;
