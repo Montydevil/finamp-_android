@@ -133,6 +133,11 @@ private fun GlassCard(
                 .fillMaxSize()
                 .background(ImageProvider(R.drawable.widget_glass_overlay)),
         ) {}
+        Box(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .background(ImageProvider(R.drawable.widget_glass_texture)),
+        ) {}
         Box(modifier = GlanceModifier.fillMaxSize().padding(padding)) {
             content()
         }
