@@ -24,6 +24,8 @@ object WidgetKeys {
     const val ARTIST = "flutter.finamp_widget_artist"
     const val ART_URI = "flutter.finamp_widget_art_uri"
     const val STATE = "flutter.finamp_widget_state"
+    const val SHUFFLE = "flutter.finamp_widget_shuffle"
+    const val REPEAT = "flutter.finamp_widget_repeat"
     const val TICK = "flutter.finamp_widget_tick"
 }
 
@@ -33,6 +35,8 @@ data class WidgetData(
     val artist: String,
     val artUri: String,
     val state: String,
+    val isShuffled: Boolean = false,
+    val repeatMode: String = "none",
 ) {
     val hasTrack: Boolean get() = title.isNotEmpty()
     val isPlaying: Boolean get() = state == "playing"
@@ -45,6 +49,8 @@ data class WidgetData(
                 artist = p.getString(WidgetKeys.ARTIST, "") ?: "",
                 artUri = p.getString(WidgetKeys.ART_URI, "") ?: "",
                 state = p.getString(WidgetKeys.STATE, "none") ?: "none",
+                isShuffled = p.getBoolean(WidgetKeys.SHUFFLE, false),
+                repeatMode = p.getString(WidgetKeys.REPEAT, "none") ?: "none",
             )
         }
     }
