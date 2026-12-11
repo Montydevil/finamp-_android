@@ -23,6 +23,8 @@ import 'package:logging/logging.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+typedef _WidgetSnapshot = (String?, String?, String?, String, bool, String);
+
 /// Pushes the current track, playback state and recent sources to the Android home screen widget.
 class HomeWidgetService {
   static final _log = Logger('HomeWidgetService');
@@ -40,34 +42,35 @@ class HomeWidgetService {
   static String? _lastLink;
   static DateTime _lastLinkTime = DateTime.fromMillisecondsSinceEpoch(0);
 
+  static _WidgetSnapshot _snapshotOf(MediaItem? item, PlaybackState playback) {
+    final String state;
+    if (item == null) {
+      state = 'none';
+    } else if (playback.processingState == AudioProcessingState.idle) {
+      state = 'stopped';
+    } else if (playback.playing) {
+      state = 'playing';
+    } else {
+      state = 'paused';
+    }
+    final isShuffled = playback.shuffleMode == AudioServiceShuffleMode.all;
+    final repeat = switch (playback.repeatMode) {
+      AudioServiceRepeatMode.one => 'one',
+      AudioServiceRepeatMode.all || AudioServiceRepeatMode.group => 'all',
+      _ => 'none',
+    };
+    return (item?.title, item?.artist, item?.artUri?.toString(), state, isShuffled, repeat);
+  }
+
   static void start() {
     if (!Platform.isAndroid || _started) return;
     _started = true;
 
+    // Commands sent by the home screen widget (shuffle / repeat buttons).
+    _channel.setMethodCallHandler(_onNativeCall);
+
     final handler = GetIt.instance<MusicPlayerBackgroundTask>();
-    Rx.combineLatest2<MediaItem?, PlaybackState, (String?, String?, String?, String, bool, String)>(
-          handler.mediaItem,
-          handler.playbackState,
-          (item, playback) {
-            final String state;
-            if (item == null) {
-              state = 'none';
-            } else if (playback.processingState == AudioProcessingState.idle) {
-              state = 'stopped';
-            } else if (playback.playing) {
-              state = 'playing';
-            } else {
-              state = 'paused';
-            }
-            final isShuffled = playback.shuffleMode == AudioServiceShuffleMode.all;
-            final repeat = switch (playback.repeatMode) {
-              AudioServiceRepeatMode.one => 'one',
-              AudioServiceRepeatMode.all || AudioServiceRepeatMode.group => 'all',
-              _ => 'none',
-            };
-            return (item?.title, item?.artist, item?.artUri?.toString(), state, isShuffled, repeat);
-          },
-        )
+    Rx.combineLatest2<MediaItem?, PlaybackState, _WidgetSnapshot>(handler.mediaItem, handler.playbackState, _snapshotOf)
         .distinct()
         .debounceTime(const Duration(milliseconds: 250))
         .listen((snapshot) => unawaited(_push(snapshot)), onError: (Object e) => _log.warning('Widget stream error: $e'));
@@ -88,7 +91,44 @@ class HomeWidgetService {
     );
   }
 
-  static Future<void> _push((String?, String?, String?, String, bool, String) snapshot) async {
+  static Future<dynamic> _onNativeCall(MethodCall call) async {
+    switch (call.method) {
+      case 'toggleShuffle':
+        await _toggleShuffle();
+        return null;
+      case 'toggleRepeat':
+        await _toggleRepeat();
+        return null;
+      default:
+        throw MissingPluginException('Unknown widget command ${call.method}');
+    }
+  }
+
+  static Future<void> _toggleShuffle() async {
+    final handler = GetIt.instance<MusicPlayerBackgroundTask>();
+    final isShuffled = handler.playbackState.value.shuffleMode == AudioServiceShuffleMode.all;
+    await handler.setShuffleMode(isShuffled ? AudioServiceShuffleMode.none : AudioServiceShuffleMode.all);
+    await _pushCurrentSoon(handler);
+  }
+
+  static Future<void> _toggleRepeat() async {
+    final handler = GetIt.instance<MusicPlayerBackgroundTask>();
+    final nextMode = switch (handler.playbackState.value.repeatMode) {
+      AudioServiceRepeatMode.none => AudioServiceRepeatMode.all,
+      AudioServiceRepeatMode.all || AudioServiceRepeatMode.group => AudioServiceRepeatMode.one,
+      _ => AudioServiceRepeatMode.none,
+    };
+    await handler.setRepeatMode(nextMode);
+    await _pushCurrentSoon(handler);
+  }
+
+  /// Pushes the latest state straight away so the widget icon changes without waiting for other events.
+  static Future<void> _pushCurrentSoon(MusicPlayerBackgroundTask handler) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await _push(_snapshotOf(handler.mediaItem.value, handler.playbackState.value));
+  }
+
+  static Future<void> _push(_WidgetSnapshot snapshot) async {
     final (title, artist, artUri, state, isShuffled, repeat) = snapshot;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -219,24 +259,14 @@ class HomeWidgetService {
   static Future<void> _handleLink(Uri uri) async {
     if (uri.host != 'widget') return;
 
-    final handler = GetIt.instance<MusicPlayerBackgroundTask>();
-
     // Action links: finamp://widget/toggleShuffle, finamp://widget/toggleRepeat
     if (uri.pathSegments.isNotEmpty && uri.pathSegments.first == 'toggleShuffle') {
-      final currentState = handler.playbackState.value;
-      final isCurrentlyShuffled = currentState.shuffleMode == AudioServiceShuffleMode.all;
-      await handler.setShuffleMode(isCurrentlyShuffled ? AudioServiceShuffleMode.none : AudioServiceShuffleMode.all);
+      await _toggleShuffle();
       return;
     }
 
     if (uri.pathSegments.isNotEmpty && uri.pathSegments.first == 'toggleRepeat') {
-      final currentState = handler.playbackState.value;
-      final nextMode = switch (currentState.repeatMode) {
-        AudioServiceRepeatMode.none => AudioServiceRepeatMode.all,
-        AudioServiceRepeatMode.all || AudioServiceRepeatMode.group => AudioServiceRepeatMode.one,
-        _ => AudioServiceRepeatMode.none,
-      };
-      await handler.setRepeatMode(nextMode);
+      await _toggleRepeat();
       return;
     }
 
