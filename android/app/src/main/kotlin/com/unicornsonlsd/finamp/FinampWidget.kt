@@ -23,6 +23,7 @@ import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionSendBroadcast
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
@@ -52,6 +53,9 @@ private val SMALL = DpSize(110.dp, 110.dp)
 private val WIDE = DpSize(250.dp, 110.dp)
 private val WIDE_TALL = DpSize(250.dp, 220.dp)
 private val LARGE = DpSize(250.dp, 350.dp)
+
+// Narrow cards only show the shuffle/repeat row when there is room for it.
+private val NARROW_EXTRAS_MIN_HEIGHT = 120.dp
 
 // Translucent card colours so the wallpaper shows through (glass look).
 private const val GLASS_ALPHA = 0.62f
@@ -93,24 +97,6 @@ private fun openItem(context: Context, itemId: String): Action =
         },
     )
 
-private fun toggleShuffle(context: Context): Action =
-    actionStartActivity(
-        Intent(context, MainActivity::class.java).apply {
-            action = Intent.ACTION_VIEW
-            data = Uri.parse("finamp://widget/toggleShuffle")
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        },
-    )
-
-private fun toggleRepeat(context: Context): Action =
-    actionStartActivity(
-        Intent(context, MainActivity::class.java).apply {
-            action = Intent.ACTION_VIEW
-            data = Uri.parse("finamp://widget/toggleRepeat")
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        },
-    )
-
 private fun mediaKey(context: Context, keyCode: Int): Action =
     actionSendBroadcast(
         Intent(Intent.ACTION_MEDIA_BUTTON).apply {
@@ -133,11 +119,6 @@ private fun GlassCard(
                 .fillMaxSize()
                 .background(ImageProvider(R.drawable.widget_glass_overlay)),
         ) {}
-        Box(
-            modifier = GlanceModifier
-                .fillMaxSize()
-                .background(ImageProvider(R.drawable.widget_glass_texture)),
-        ) {}
         Box(modifier = GlanceModifier.fillMaxSize().padding(padding)) {
             content()
         }
@@ -152,6 +133,7 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
     val showGrid = wide && size.height >= LARGE.height && recents.isNotEmpty()
     val showRow = wide && !showGrid && size.height >= 200.dp && recents.isNotEmpty()
     val showVerticalRecents = !wide && size.height >= 220.dp && recents.isNotEmpty()
+    val showNarrowExtras = size.height >= NARROW_EXTRAS_MIN_HEIGHT
     val accent = art.accent
     val tinted = data.isPlaying && accent != null
     val bgInt = if (tinted) accent!! else IDLE_BG
@@ -197,19 +179,31 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
                     ArtView(art, 80.dp, fgInt, GlanceModifier.clickable(openApp(context)))
                     Spacer(modifier = GlanceModifier.defaultWeight())
                     Column(horizontalAlignment = Alignment.End) {
-                        Logo(fgInt, 20.dp)
-                        Spacer(modifier = GlanceModifier.height(8.dp))
+                        Logo(fgInt, 18.dp)
+                        Spacer(modifier = GlanceModifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            PlayButton(context, data, fgInt, bgInt, 38.dp)
+                            PlayButton(context, data, fgInt, bgInt, 36.dp)
                             Spacer(modifier = GlanceModifier.width(4.dp))
                             ControlIcon(R.drawable.ic_widget_next, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT), 28.dp)
                         }
-                        // 2x2 layout: shuffle and repeat directly below play and skip buttons
-                        Spacer(modifier = GlanceModifier.height(6.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ShuffleIcon(context, data, fgInt, 24.dp)
-                            Spacer(modifier = GlanceModifier.width(8.dp))
-                            RepeatIcon(context, data, fgInt, 24.dp)
+                        if (showNarrowExtras) {
+                            // 2x2 layout: shuffle sits centered under play, repeat centered under skip
+                            Spacer(modifier = GlanceModifier.height(4.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = GlanceModifier.width(36.dp).height(24.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    ShuffleIcon(context, data, fgInt, 24.dp)
+                                }
+                                Spacer(modifier = GlanceModifier.width(4.dp))
+                                Box(
+                                    modifier = GlanceModifier.width(28.dp).height(24.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    RepeatIcon(context, data, fgInt, 24.dp)
+                                }
+                            }
                         }
                     }
                 }
@@ -352,16 +346,22 @@ private fun WidePlayer(
 
 @Composable
 private fun ShuffleIcon(context: Context, data: WidgetData, fgInt: Int, size: Dp) {
-    val alpha = if (data.isShuffled) 1.0f else 0.45f
-    val color = Color(fgInt).copy(alpha = alpha).hashCode()
+    val on = data.isShuffled
+    val tint = ColorProvider(Color(fgInt).copy(alpha = if (on) 1.0f else 0.5f))
+    var boxModifier = GlanceModifier.size(size)
+    if (on) {
+        boxModifier = boxModifier
+            .background(ColorProvider(Color(fgInt).copy(alpha = 0.25f)))
+            .cornerRadius(size / 2)
+    }
     Box(
-        modifier = GlanceModifier.size(size).clickable(toggleShuffle(context)),
+        modifier = boxModifier.clickable(actionRunCallback<ToggleShuffleAction>()),
         contentAlignment = Alignment.Center,
     ) {
         Image(
             provider = ImageProvider(R.drawable.ic_widget_shuffle),
-            contentDescription = "Shuffle",
-            colorFilter = ColorFilter.tint(ColorProvider(Color(color))),
+            contentDescription = if (on) "Shuffle on" else "Shuffle off",
+            colorFilter = ColorFilter.tint(tint),
             modifier = GlanceModifier.size(size * 0.75f),
         )
     }
@@ -369,17 +369,20 @@ private fun ShuffleIcon(context: Context, data: WidgetData, fgInt: Int, size: Dp
 
 @Composable
 private fun RepeatIcon(context: Context, data: WidgetData, fgInt: Int, size: Dp) {
-    val active = data.repeatMode != "none"
-    val alpha = if (active) 1.0f else 0.45f
-    val color = Color(fgInt).copy(alpha = alpha).hashCode()
+    val icon = when (data.repeatMode) {
+        "one" -> R.drawable.ic_widget_repeat_one
+        "all" -> R.drawable.ic_widget_repeat
+        else -> R.drawable.ic_widget_repeat_off
+    }
+    val alpha = if (data.repeatMode == "none") 0.6f else 1.0f
     Box(
-        modifier = GlanceModifier.size(size).clickable(toggleRepeat(context)),
+        modifier = GlanceModifier.size(size).clickable(actionRunCallback<ToggleRepeatAction>()),
         contentAlignment = Alignment.Center,
     ) {
         Image(
-            provider = ImageProvider(R.drawable.ic_widget_repeat),
+            provider = ImageProvider(icon),
             contentDescription = "Repeat",
-            colorFilter = ColorFilter.tint(ColorProvider(Color(color))),
+            colorFilter = ColorFilter.tint(ColorProvider(Color(fgInt).copy(alpha = alpha))),
             modifier = GlanceModifier.size(size * 0.75f),
         )
     }
