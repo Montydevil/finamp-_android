@@ -24,10 +24,6 @@ import 'package:rxdart/rxdart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Pushes the current track, playback state and recent sources to the Android home screen widget.
-///
-/// Values are written to shared_preferences (which Android stores in
-/// FlutterSharedPreferences with a "flutter." key prefix). A method channel
-/// then asks the native side to redraw the widget, see WidgetChannel.kt.
 class HomeWidgetService {
   static final _log = Logger('HomeWidgetService');
   static const _channel = MethodChannel('com.unicornsonlsd.finamp/home_widget');
@@ -37,7 +33,7 @@ class HomeWidgetService {
   static final Map<String, Map<String, String>> _recentCache = {};
   static String _lastRecentsJson = '';
 
-  /// Only these Jellyfin item types are shown as recents. Tracks and everything else are left out.
+  /// Only these Jellyfin item types are shown as recents.
   static const _allowedRecentTypes = {'MusicAlbum', 'MusicArtist', 'Playlist'};
   static final Set<String> _rejectedRecents = {};
 
@@ -49,7 +45,7 @@ class HomeWidgetService {
     _started = true;
 
     final handler = GetIt.instance<MusicPlayerBackgroundTask>();
-    Rx.combineLatest2<MediaItem?, PlaybackState, (String?, String?, String?, String)>(
+    Rx.combineLatest2<MediaItem?, PlaybackState, (String?, String?, String?, String, bool, String)>(
           handler.mediaItem,
           handler.playbackState,
           (item, playback) {
@@ -63,7 +59,13 @@ class HomeWidgetService {
             } else {
               state = 'paused';
             }
-            return (item?.title, item?.artist, item?.artUri?.toString(), state);
+            final isShuffled = playback.shuffleMode == AudioServiceShuffleMode.all;
+            final repeat = switch (playback.repeatMode) {
+              AudioServiceRepeatMode.one => 'one',
+              AudioServiceRepeatMode.all || AudioServiceRepeatMode.group => 'all',
+              _ => 'none',
+            };
+            return (item?.title, item?.artist, item?.artUri?.toString(), state, isShuffled, repeat);
           },
         )
         .distinct()
@@ -72,7 +74,6 @@ class HomeWidgetService {
 
     _listenForLinks();
 
-    // The queue service may not be ready on the first push, so refresh recents once shortly after startup.
     unawaited(
       Future<void>.delayed(const Duration(seconds: 8), () async {
         try {
@@ -87,17 +88,18 @@ class HomeWidgetService {
     );
   }
 
-  static Future<void> _push((String?, String?, String?, String) snapshot) async {
-    final (title, artist, artUri, state) = snapshot;
+  static Future<void> _push((String?, String?, String?, String, bool, String) snapshot) async {
+    final (title, artist, artUri, state, isShuffled, repeat) = snapshot;
     try {
       final prefs = await SharedPreferences.getInstance();
-      // Keep the last track so the widget still shows it when playback stops.
       if (title != null) {
         await prefs.setString('finamp_widget_title', title);
         await prefs.setString('finamp_widget_artist', artist ?? '');
         await prefs.setString('finamp_widget_art_uri', artUri ?? '');
       }
       await prefs.setString('finamp_widget_state', state);
+      await prefs.setBool('finamp_widget_shuffle', isShuffled);
+      await prefs.setString('finamp_widget_repeat', repeat);
       await _updateRecents(prefs);
       await prefs.setString('finamp_widget_tick', DateTime.now().microsecondsSinceEpoch.toString());
     } catch (e) {
@@ -111,22 +113,15 @@ class HomeWidgetService {
     }
   }
 
-  /// The id of the item a queue was started from, if there is one.
-  /// Live queues carry the item itself; restored queues only carry its id (wantsItem).
-  /// The item type is checked again in _recentEntry, which is what keeps tracks and genres out.
   static String? _sourceItemId(QueueItemSource source) {
     final item = source.item;
     if (item != null) {
       final dynamic type = item.type;
-      // a single track is not a playlist, album or artist
       return type?.toString() == 'Audio' ? null : item.id.raw;
     }
     return source.wantsItem ? source.id : null;
   }
 
-  /// Collects the most recent distinct albums, playlists and artists, newest first.
-  /// Plays that did not start from one of those (a single track, for example) are ignored.
-  /// A short status string is saved too, so the widget can say why the list is empty.
   static Future<void> _updateRecents(SharedPreferences prefs) async {
     String status;
     try {
@@ -136,17 +131,14 @@ class HomeWidgetService {
         if (id != null && id.isNotEmpty && !ids.contains(id)) ids.add(id);
       }
 
-      // 1. what is playing now
       final currentQueue = queueService.getQueue();
       if (currentQueue.trackCount > 0) add(_sourceItemId(currentQueue.source));
 
-      // 2. what was played this session, newest first
       final history = GetIt.instance<PlaybackHistoryService>().history;
       for (final entry in history.reversed) {
         add(_sourceItemId(entry.item.source));
       }
 
-      // 3. earlier saved queues
       for (final queue in queueService.getRecentQueueHistory()) {
         add(_sourceItemId(queue.source));
       }
@@ -180,7 +172,6 @@ class HomeWidgetService {
       final container = GetIt.instance<ProviderContainer>();
       final item = await container.read(itemByIdProvider(BaseItemId(id)).future);
       if (item == null) return null;
-      // only albums, artists and playlists, never tracks or genres
       final dynamic type = item.type;
       if (!_allowedRecentTypes.contains(type?.toString())) {
         _rejectedRecents.add(id);
@@ -196,7 +187,6 @@ class HomeWidgetService {
     }
   }
 
-  /// A local file the native widget can decode: a downloaded cover, or a cached copy of the server image.
   static Future<String?> _imagePath(BaseItemDto item) async {
     final downloaded = GetIt.instance<DownloadsService>().getImageDownload(item: item)?.file;
     if (downloaded != null) return downloaded.path;
@@ -226,11 +216,32 @@ class HomeWidgetService {
     );
   }
 
-  /// Handles finamp://widget/play/<itemId>, sent when a recent tile is tapped.
   static Future<void> _handleLink(Uri uri) async {
-    if (uri.host != 'widget' || uri.pathSegments.length < 2 || uri.pathSegments.first != 'play') return;
+    if (uri.host != 'widget') return;
 
-    // The initial link can arrive twice (initial lookup and stream), so ignore a repeat within a few seconds.
+    final handler = GetIt.instance<MusicPlayerBackgroundTask>();
+
+    // Action links: finamp://widget/toggleShuffle, finamp://widget/toggleRepeat
+    if (uri.pathSegments.isNotEmpty && uri.pathSegments.first == 'toggleShuffle') {
+      final currentState = handler.playbackState.value;
+      final isCurrentlyShuffled = currentState.shuffleMode == AudioServiceShuffleMode.all;
+      await handler.setShuffleMode(isCurrentlyShuffled ? AudioServiceShuffleMode.none : AudioServiceShuffleMode.all);
+      return;
+    }
+
+    if (uri.pathSegments.isNotEmpty && uri.pathSegments.first == 'toggleRepeat') {
+      final currentState = handler.playbackState.value;
+      final nextMode = switch (currentState.repeatMode) {
+        AudioServiceRepeatMode.none => AudioServiceRepeatMode.all,
+        AudioServiceRepeatMode.all || AudioServiceRepeatMode.group => AudioServiceRepeatMode.one,
+        _ => AudioServiceRepeatMode.none,
+      };
+      await handler.setRepeatMode(nextMode);
+      return;
+    }
+
+    if (uri.pathSegments.length < 2 || uri.pathSegments.first != 'play') return;
+
     final now = DateTime.now();
     if (_lastLink == uri.toString() && now.difference(_lastLinkTime) < const Duration(seconds: 5)) return;
     _lastLink = uri.toString();
