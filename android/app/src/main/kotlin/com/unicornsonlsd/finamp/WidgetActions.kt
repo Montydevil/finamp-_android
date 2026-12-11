@@ -14,7 +14,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
-/** Sends shuffle/repeat changes to Finamp's media session without opening the app. */
+/** Sends shuffle/repeat changes to Finamp without opening the app. */
 object WidgetPlaybackControl {
     private const val AUDIO_SERVICE = "com.ryanheise.audioservice.AudioService"
 
@@ -67,6 +67,8 @@ object WidgetPlaybackControl {
     }
 
     suspend fun toggleShuffle(context: Context) {
+        // Preferred path: run the same code the in-app shuffle button uses.
+        if (WidgetChannel.callDart("toggleShuffle")) return
         val mode = if (WidgetData.load(context).isShuffled) {
             PlaybackStateCompat.SHUFFLE_MODE_NONE
         } else {
@@ -76,6 +78,7 @@ object WidgetPlaybackControl {
     }
 
     suspend fun cycleRepeat(context: Context) {
+        if (WidgetChannel.callDart("toggleRepeat")) return
         val mode = when (WidgetData.load(context).repeatMode) {
             "none" -> PlaybackStateCompat.REPEAT_MODE_ALL
             "all" -> PlaybackStateCompat.REPEAT_MODE_ONE
