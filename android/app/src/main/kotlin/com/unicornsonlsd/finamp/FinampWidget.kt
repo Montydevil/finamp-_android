@@ -66,7 +66,6 @@ class FinampWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        // Load once up front, then observe: update() does not re-run this while a session is active.
         WidgetStore.refresh(context)
         provideContent {
             val snapshot by WidgetStore.state.collectAsState()
@@ -85,7 +84,6 @@ private fun openApp(context: Context): Action =
         },
     )
 
-// Opens Finamp with a finamp://widget/play/<id> link, which the Dart side turns into playback.
 private fun openItem(context: Context, itemId: String): Action =
     actionStartActivity(
         Intent(context, MainActivity::class.java).apply {
@@ -95,18 +93,33 @@ private fun openItem(context: Context, itemId: String): Action =
         },
     )
 
-// Sends a media button press to audio_service's receiver, same path as the notification buttons.
+private fun toggleShuffle(context: Context): Action =
+    actionStartActivity(
+        Intent(context, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = Uri.parse("finamp://widget/toggleShuffle")
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        },
+    )
+
+private fun toggleRepeat(context: Context): Action =
+    actionStartActivity(
+        Intent(context, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = Uri.parse("finamp://widget/toggleRepeat")
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        },
+    )
+
 private fun mediaKey(context: Context, keyCode: Int): Action =
     actionSendBroadcast(
         Intent(Intent.ACTION_MEDIA_BUTTON).apply {
             component = ComponentName(context.packageName, "com.ryanheise.audioservice.MediaButtonReceiver")
-            // Unique data keeps the PendingIntents for each button distinct.
             data = Uri.parse("finamp-widget://key/$keyCode")
             putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
         },
     )
 
-// Translucent tinted card with a white sheen and a thin light edge laid over it, then the content with padding.
 @Composable
 private fun GlassCard(
     bg: ColorProvider,
@@ -130,11 +143,10 @@ private fun GlassCard(
 private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, recents: List<RecentTile>) {
     val size = LocalSize.current
     val wide = size.width >= WIDE.width
-    // Compact 1-row layout when height is less than 135dp
     val compact = wide && size.height < 135.dp
-    // Recents only show when height has room (at least 200dp)
     val showGrid = wide && size.height >= LARGE.height && recents.isNotEmpty()
     val showRow = wide && !showGrid && size.height >= 200.dp && recents.isNotEmpty()
+    val showVerticalRecents = !wide && size.height >= 220.dp && recents.isNotEmpty()
     val accent = art.accent
     val tinted = data.isPlaying && accent != null
     val bgInt = if (tinted) accent!! else IDLE_BG
@@ -157,11 +169,8 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
                         GlanceModifier.fillMaxWidth().height(100.dp),
                         48.dp, 36.dp, 100.dp,
                     )
-                    // fixed gap: equals the 14dp top and left gaps around the art
                     Spacer(modifier = GlanceModifier.height(14.dp))
                     Divider(fgInt)
-                    // recents are centred below the divider: 14dp here matches the card's 14dp bottom padding,
-                    // and the two flexible spacers share any leftover height equally
                     Spacer(modifier = GlanceModifier.height(14.dp))
                     Spacer(modifier = GlanceModifier.defaultWeight())
                     if (showGrid) {
@@ -176,6 +185,7 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
             }
         }
     } else {
+        // Narrow cards (2x2 up to 2x5)
         GlassCard(bg) {
             Column(modifier = GlanceModifier.fillMaxSize()) {
                 Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -189,26 +199,51 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
                             Spacer(modifier = GlanceModifier.width(4.dp))
                             ControlIcon(R.drawable.ic_widget_next, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT), 28.dp)
                         }
+                        // 2x2 layout: shuffle and repeat directly below play and skip buttons
+                        Spacer(modifier = GlanceModifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ShuffleIcon(context, data, fgInt, 24.dp)
+                            Spacer(modifier = GlanceModifier.width(8.dp))
+                            RepeatIcon(context, data, fgInt, 24.dp)
+                        }
                     }
                 }
-                // flexible gap: the title and artist sit at the bottom, matching the top padding
-                Spacer(modifier = GlanceModifier.defaultWeight())
-                Text(
-                    text = title,
-                    style = TextStyle(color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                )
-                Text(
-                    text = artist,
-                    style = TextStyle(color = fg, fontSize = 13.sp),
-                    maxLines = 1,
-                )
+                if (showVerticalRecents) {
+                    Spacer(modifier = GlanceModifier.height(10.dp))
+                    Text(
+                        text = title,
+                        style = TextStyle(color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = artist,
+                        style = TextStyle(color = fg, fontSize = 13.sp),
+                        maxLines = 1,
+                    )
+                    Spacer(modifier = GlanceModifier.height(10.dp))
+                    Divider(fgInt)
+                    Spacer(modifier = GlanceModifier.height(8.dp))
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    RecentsVertical(context, recents, fgInt, fg)
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                } else {
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Text(
+                        text = title,
+                        style = TextStyle(color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = artist,
+                        style = TextStyle(color = fg, fontSize = 13.sp),
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
 }
 
-// Engraved groove above the recents: a dark line with a light highlight just below it, both fading out at the ends.
 @Composable
 private fun Divider(fgInt: Int) {
     Box(
@@ -219,7 +254,6 @@ private fun Divider(fgInt: Int) {
     ) {}
 }
 
-// One-row layout: art, title and artist, previous/play/next, then the logo, all centred vertically.
 @Composable
 private fun CompactPlayer(
     context: Context,
@@ -246,17 +280,20 @@ private fun CompactPlayer(
                 maxLines = 1,
             )
         }
-        ControlIcon(R.drawable.ic_widget_previous, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS), 32.dp)
+        ShuffleIcon(context, data, fgInt, 26.dp)
         Spacer(modifier = GlanceModifier.width(4.dp))
-        PlayButton(context, data, fgInt, bgInt, 38.dp)
+        ControlIcon(R.drawable.ic_widget_previous, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS), 30.dp)
         Spacer(modifier = GlanceModifier.width(4.dp))
-        ControlIcon(R.drawable.ic_widget_next, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT), 32.dp)
+        PlayButton(context, data, fgInt, bgInt, 36.dp)
+        Spacer(modifier = GlanceModifier.width(4.dp))
+        ControlIcon(R.drawable.ic_widget_next, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT), 30.dp)
+        Spacer(modifier = GlanceModifier.width(4.dp))
+        RepeatIcon(context, data, fgInt, 26.dp)
         Spacer(modifier = GlanceModifier.width(8.dp))
         Logo(fgInt, 20.dp)
     }
 }
 
-// Art top-left aligned with the title, logo top-right, previous/play/next at the bottom.
 @Composable
 private fun WidePlayer(
     context: Context,
@@ -292,18 +329,77 @@ private fun WidePlayer(
                 Logo(fgInt, 22.dp)
             }
             Spacer(modifier = GlanceModifier.defaultWeight())
+            // In-line transport controls: [Shuffle] [Prev] [Play] [Next] [Repeat]
             Row(verticalAlignment = Alignment.CenterVertically) {
+                ShuffleIcon(context, data, fgInt, 30.dp)
+                Spacer(modifier = GlanceModifier.width(10.dp))
                 ControlIcon(R.drawable.ic_widget_previous, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS), skipSize)
-                Spacer(modifier = GlanceModifier.width(12.dp))
+                Spacer(modifier = GlanceModifier.width(10.dp))
                 PlayButton(context, data, fgInt, bgInt, playSize)
-                Spacer(modifier = GlanceModifier.width(12.dp))
+                Spacer(modifier = GlanceModifier.width(10.dp))
                 ControlIcon(R.drawable.ic_widget_next, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT), skipSize)
+                Spacer(modifier = GlanceModifier.width(10.dp))
+                RepeatIcon(context, data, fgInt, 30.dp)
             }
         }
     }
 }
 
-// One row of five square tiles with the item name under each.
+@Composable
+private fun ShuffleIcon(context: Context, data: WidgetData, fgInt: Int, size: Dp) {
+    val alpha = if (data.isShuffled) 1.0f else 0.45f
+    val color = Color(fgInt).copy(alpha = alpha).hashCode()
+    Box(
+        modifier = GlanceModifier.size(size).clickable(toggleShuffle(context)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            provider = ImageProvider(R.drawable.ic_widget_shuffle),
+            contentDescription = "Shuffle",
+            colorFilter = ColorFilter.tint(ColorProvider(Color(color))),
+            modifier = GlanceModifier.size(size * 0.75f),
+        )
+    }
+}
+
+@Composable
+private fun RepeatIcon(context: Context, data: WidgetData, fgInt: Int, size: Dp) {
+    val active = data.repeatMode != "none"
+    val alpha = if (active) 1.0f else 0.45f
+    val color = Color(fgInt).copy(alpha = alpha).hashCode()
+    Box(
+        modifier = GlanceModifier.size(size).clickable(toggleRepeat(context)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            provider = ImageProvider(R.drawable.ic_widget_repeat),
+            contentDescription = "Repeat",
+            colorFilter = ColorFilter.tint(ColorProvider(Color(color))),
+            modifier = GlanceModifier.size(size * 0.75f),
+        )
+    }
+}
+
+@Composable
+private fun RecentsVertical(context: Context, recents: List<RecentTile>, fgInt: Int, fg: ColorProvider) {
+    val shown = recents.take(4).chunked(2)
+    Column(modifier = GlanceModifier.fillMaxWidth()) {
+        shown.forEach { rowTiles ->
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                rowTiles.forEach { tile ->
+                    Column(modifier = GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        RecentTileView(context, tile, fgInt, fg)
+                    }
+                }
+                repeat(2 - rowTiles.size) {
+                    Column(modifier = GlanceModifier.defaultWeight()) {}
+                }
+            }
+            Spacer(modifier = GlanceModifier.height(6.dp))
+        }
+    }
+}
+
 @Composable
 private fun RecentsRow(context: Context, recents: List<RecentTile>, fgInt: Int, fg: ColorProvider) {
     val shown = recents.take(ROW_TILES)
@@ -319,7 +415,6 @@ private fun RecentsRow(context: Context, recents: List<RecentTile>, fgInt: Int, 
     }
 }
 
-// 3x3 grid of square tiles with the item name under each.
 @Composable
 private fun RecentsGrid(context: Context, recents: List<RecentTile>, fgInt: Int, fg: ColorProvider) {
     val rows = recents.take(9).chunked(3)
@@ -397,7 +492,6 @@ private fun ArtView(
     }
 }
 
-// Finamp logo (monochrome notification icon), tinted to match the text colour.
 @Composable
 private fun Logo(tint: Int, size: Dp) {
     Image(
@@ -420,7 +514,6 @@ private fun ControlIcon(resId: Int, tint: Int, action: Action, size: Dp) {
     }
 }
 
-// Round play/pause button. When nothing is loaded or the player is stopped, it opens Finamp instead.
 @Composable
 private fun PlayButton(context: Context, data: WidgetData, fgInt: Int, bgInt: Int, size: Dp) {
     val action = when (data.state) {
