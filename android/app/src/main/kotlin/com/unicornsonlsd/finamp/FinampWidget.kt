@@ -62,7 +62,8 @@ private val TILE = 48.dp
 private const val ROW_TILES = 5
 
 class FinampWidget : GlanceAppWidget() {
-    override val sizeMode: SizeMode = SizeMode.Responsive(setOf(COMPACT, SMALL, WIDE, WIDE_TALL, LARGE))
+    // Exact size mode ensures the widget reacts directly to its actual bounding box on resize
+    override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         // Load once up front, then observe: update() does not re-run this while a session is active.
@@ -129,9 +130,11 @@ private fun GlassCard(
 private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, recents: List<RecentTile>) {
     val size = LocalSize.current
     val wide = size.width >= WIDE.width
-    val compact = wide && size.height < WIDE.height
+    // Compact 1-row layout when height is less than 135dp
+    val compact = wide && size.height < 135.dp
+    // Recents only show when height has room (at least 200dp)
     val showGrid = wide && size.height >= LARGE.height && recents.isNotEmpty()
-    val showRow = wide && !showGrid && size.height >= WIDE_TALL.height && recents.isNotEmpty()
+    val showRow = wide && !showGrid && size.height >= 200.dp && recents.isNotEmpty()
     val accent = art.accent
     val tinted = data.isPlaying && accent != null
     val bgInt = if (tinted) accent!! else IDLE_BG
