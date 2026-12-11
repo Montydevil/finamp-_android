@@ -60,7 +60,16 @@ jobs:
         } > android/key.properties
 
     - run: flutter pub get
-    - run: flutter build apk --release
+
+    - name: Build release APK
+      run: |
+        if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+          flutter build apk --release \
+            --build-name="${GITHUB_REF_NAME#v}" \
+            --build-number=$((1000 + GITHUB_RUN_NUMBER))
+        else
+          flutter build apk --release
+        fi
 
     - name: Rename APK
       run: mv build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/finamp-widget.apk
