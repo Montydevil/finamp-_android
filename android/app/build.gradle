@@ -107,4 +107,5 @@ dependencies {
     // Home screen widget
     implementation "androidx.glance:glance-appwidget:1.1.1"
     implementation "androidx.palette:palette:1.0.0"
+    implementation "androidx.media:media:1.7.0"
 }
