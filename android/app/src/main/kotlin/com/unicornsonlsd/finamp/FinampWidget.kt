@@ -268,16 +268,11 @@ private fun CompactPlayer(
         ArtView(art, 40.dp, fgInt, GlanceModifier.clickable(openApp(context)), 14.dp)
         Spacer(modifier = GlanceModifier.width(8.dp))
         Column(modifier = GlanceModifier.defaultWeight()) {
-            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = title,
-                    style = TextStyle(color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                    modifier = GlanceModifier.defaultWeight(),
-                )
-                Spacer(modifier = GlanceModifier.width(4.dp))
-                Logo(fgInt, 16.dp)
-            }
+            Text(
+                text = title,
+                style = TextStyle(color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                maxLines = 1,
+            )
             Text(
                 text = artist,
                 style = TextStyle(color = fg, fontSize = 13.sp),
@@ -285,15 +280,22 @@ private fun CompactPlayer(
             )
         }
         Spacer(modifier = GlanceModifier.width(6.dp))
-        ShuffleIcon(context, data, fgInt, 24.dp)
-        Spacer(modifier = GlanceModifier.width(2.dp))
-        ControlIcon(R.drawable.ic_widget_previous, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS), 28.dp)
-        Spacer(modifier = GlanceModifier.width(2.dp))
-        PlayButton(context, data, fgInt, bgInt, 34.dp)
-        Spacer(modifier = GlanceModifier.width(2.dp))
-        ControlIcon(R.drawable.ic_widget_next, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT), 28.dp)
-        Spacer(modifier = GlanceModifier.width(2.dp))
-        RepeatIcon(context, data, fgInt, 24.dp)
+        // Logo stays in the top-right corner, controls sit below it.
+        Column(modifier = GlanceModifier.fillMaxHeight(), horizontalAlignment = Alignment.End) {
+            Logo(fgInt, 14.dp)
+            Spacer(modifier = GlanceModifier.defaultWeight())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ShuffleIcon(context, data, fgInt, 22.dp)
+                Spacer(modifier = GlanceModifier.width(2.dp))
+                ControlIcon(R.drawable.ic_widget_previous, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS), 26.dp)
+                Spacer(modifier = GlanceModifier.width(2.dp))
+                PlayButton(context, data, fgInt, bgInt, 28.dp)
+                Spacer(modifier = GlanceModifier.width(2.dp))
+                ControlIcon(R.drawable.ic_widget_next, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT), 26.dp)
+                Spacer(modifier = GlanceModifier.width(2.dp))
+                RepeatIcon(context, data, fgInt, 22.dp)
+            }
+        }
     }
 }
 
