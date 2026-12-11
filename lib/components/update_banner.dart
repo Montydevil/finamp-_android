@@ -9,7 +9,6 @@ import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 enum UpdateStatus { hidden, available, downloading, ready, failed }
 
@@ -19,14 +18,14 @@ class UpdateInfo {
     required this.version,
     required this.apkUrl,
     required this.sizeBytes,
-    required this.pageUrl,
+    required this.notes,
   });
 
   final String tag;
   final String version;
   final String apkUrl;
   final int sizeBytes;
-  final String pageUrl;
+  final String notes;
 
   String get sizeLabel => '${(sizeBytes / 1048576).round()} MB';
 }
@@ -86,12 +85,21 @@ class AppUpdateService {
         version: tag.startsWith('v') ? tag.substring(1) : tag,
         apkUrl: apk['browser_download_url'] as String,
         sizeBytes: (apk['size'] as num?)?.toInt() ?? 0,
-        pageUrl: json['html_url'] as String? ?? 'https://github.com/$_repo/releases',
+        notes: _cleanNotes(json['body'] as String? ?? ''),
       );
       status.value = UpdateStatus.available;
     } catch (e) {
       _log.fine('Update check failed: $e');
     }
+  }
+
+  static String _cleanNotes(String raw) {
+    var s = raw.replaceAll('\r\n', '\n');
+    s = s.replaceAllMapped(RegExp(r'\[([^\]]+)\]\([^)]+\)'), (m) => m.group(1)!);
+    s = s.replaceAll('**', '');
+    s = s.replaceAll(RegExp(r'^>\s?', multiLine: true), '');
+    s = s.replaceAll(RegExp(r'^#+\s*', multiLine: true), '');
+    return s.trim();
   }
 
   static List<int> _parts(String v) =>
@@ -206,6 +214,63 @@ class _UpdateBannerState extends State<UpdateBanner> {
     _ => () => unawaited(_service.download()),
   };
 
+  void _showNotes(UpdateInfo info) {
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (context) {
+          final theme = Theme.of(context);
+          return Dialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 20, 12, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Release notes', style: theme.textTheme.titleLarge),
+                              Text(info.version, style: theme.textTheme.bodyMedium),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Close',
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    const Divider(height: 1),
+                    const SizedBox(height: 12),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.only(right: 12),
+                        child: Text(
+                          info.notes.isEmpty ? 'No release notes provided.' : info.notes,
+                          style: theme.textTheme.bodyLarge,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -264,7 +329,7 @@ class _UpdateBannerState extends State<UpdateBanner> {
                         IconButton(
                           tooltip: 'Release notes',
                           icon: const Icon(Icons.info_outline),
-                          onPressed: () => unawaited(launchUrl(Uri.parse(info.pageUrl), mode: LaunchMode.externalApplication)),
+                          onPressed: () => _showNotes(info),
                         ),
                         FilledButton(onPressed: _onPressed(status), child: Text(_buttonLabel(status))),
                         if (status != UpdateStatus.downloading)
