@@ -53,7 +53,7 @@ private val WIDE = DpSize(250.dp, 110.dp)
 private val WIDE_TALL = DpSize(250.dp, 220.dp)
 private val LARGE = DpSize(250.dp, 350.dp)
 
-// Sizes shared by every layout so buttons and the logo match the 2x2 widget.
+// Sizes shared by the 2x2 and single-row layouts.
 private val PLAY_SIZE = 36.dp
 private val SKIP_SIZE = 28.dp
 private val LOGO_SIZE = 18.dp
@@ -164,7 +164,7 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
                     WidePlayer(
                         context, data, art, title, artist, fg, fgInt, bgInt,
                         GlanceModifier.fillMaxWidth().height(100.dp),
-                        100.dp,
+                        48.dp, 36.dp, 100.dp,
                     )
                     Spacer(modifier = GlanceModifier.height(14.dp))
                     Divider(fgInt)
@@ -178,7 +178,7 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
                     Spacer(modifier = GlanceModifier.defaultWeight())
                 }
             } else {
-                WidePlayer(context, data, art, title, artist, fg, fgInt, bgInt, GlanceModifier.fillMaxSize(), 84.dp)
+                WidePlayer(context, data, art, title, artist, fg, fgInt, bgInt, GlanceModifier.fillMaxSize(), 52.dp, 38.dp, 84.dp)
             }
         }
     } else {
@@ -292,6 +292,8 @@ private fun WidePlayer(
     fgInt: Int,
     bgInt: Int,
     modifier: GlanceModifier,
+    playSize: Dp,
+    skipSize: Dp,
     artSize: Dp,
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.Top) {
@@ -315,11 +317,11 @@ private fun WidePlayer(
             }
             Spacer(modifier = GlanceModifier.defaultWeight())
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ControlIcon(R.drawable.ic_widget_previous, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS), SKIP_SIZE)
+                ControlIcon(R.drawable.ic_widget_previous, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS), skipSize)
                 Spacer(modifier = GlanceModifier.width(10.dp))
-                PlayButton(context, data, fgInt, bgInt, PLAY_SIZE)
+                PlayButton(context, data, fgInt, bgInt, playSize)
                 Spacer(modifier = GlanceModifier.width(10.dp))
-                ControlIcon(R.drawable.ic_widget_next, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT), SKIP_SIZE)
+                ControlIcon(R.drawable.ic_widget_next, fgInt, mediaKey(context, KeyEvent.KEYCODE_MEDIA_NEXT), skipSize)
             }
         }
     }
