@@ -335,7 +335,7 @@ private fun RecentsVertical(context: Context, recents: List<RecentTile>, fgInt: 
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 rowTiles.forEach { tile ->
                     Column(modifier = GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        RecentTileView(context, tile, fgInt, fg)
+                        RecentTileView(context, tile, fgInt, fg, showName = false)
                     }
                 }
                 repeat(2 - rowTiles.size) {
@@ -383,7 +383,13 @@ private fun RecentsGrid(context: Context, recents: List<RecentTile>, fgInt: Int,
 }
 
 @Composable
-private fun RecentTileView(context: Context, tile: RecentTile, fgInt: Int, fg: ColorProvider) {
+private fun RecentTileView(
+    context: Context,
+    tile: RecentTile,
+    fgInt: Int,
+    fg: ColorProvider,
+    showName: Boolean = true,
+) {
     Column(
         modifier = GlanceModifier.fillMaxWidth().clickable(openItem(context, tile.id)),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -404,12 +410,14 @@ private fun RecentTileView(context: Context, tile: RecentTile, fgInt: Int, fg: C
                     .cornerRadius(8.dp),
             ) {}
         }
-        Text(
-            text = tile.name,
-            style = TextStyle(color = fg, fontSize = 10.sp, textAlign = TextAlign.Center),
-            maxLines = 1,
-            modifier = GlanceModifier.fillMaxWidth(),
-        )
+        if (showName) {
+            Text(
+                text = tile.name,
+                style = TextStyle(color = fg, fontSize = 10.sp, textAlign = TextAlign.Center),
+                maxLines = 1,
+                modifier = GlanceModifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
