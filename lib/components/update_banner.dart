@@ -12,6 +12,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 enum UpdateStatus { hidden, available, downloading, ready, failed }
 
+enum UpdateCheckResult { available, upToDate, noApk, unsupported, busy, failed }
+
 class UpdateInfo {
   const UpdateInfo({
     required this.tag,
@@ -40,23 +42,37 @@ class AppUpdateService {
   static const _repo = 'Montydevil/finamp-_android';
   static const _releaseApplicationId = 'com.unicornsonlsd.finamp.glass';
   static const _dismissedKey = 'finamp_update_dismissed_tag';
+  static const _minCheckGap = Duration(minutes: 1);
 
   final status = ValueNotifier<UpdateStatus>(UpdateStatus.hidden);
   final progress = ValueNotifier<double>(0);
   UpdateInfo? info;
   File? _apk;
-  bool _checked = false;
+  bool _checking = false;
+  DateTime? _lastCheck;
 
-  Future<void> check() async {
-    if (_checked || !Platform.isAndroid) return;
-    _checked = true;
+  /// Checks GitHub for a newer release. Automatic checks run each time the app
+  /// is opened or brought back to the foreground, with a short gap between them.
+  /// A manual check ignores that gap and shows a dismissed update again.
+  Future<UpdateCheckResult> check({bool manual = false}) async {
+    if (!Platform.isAndroid) return UpdateCheckResult.unsupported;
+    if (status.value == UpdateStatus.downloading || status.value == UpdateStatus.ready) {
+      return UpdateCheckResult.available;
+    }
+    if (_checking) return UpdateCheckResult.busy;
+    final last = _lastCheck;
+    if (!manual && last != null && DateTime.now().difference(last) < _minCheckGap) {
+      return UpdateCheckResult.busy;
+    }
+    _checking = true;
+    _lastCheck = DateTime.now();
     try {
       final pkg = await PackageInfo.fromPlatform();
-      if (pkg.packageName != _releaseApplicationId) return;
+      if (pkg.packageName != _releaseApplicationId) return UpdateCheckResult.unsupported;
 
       await _deleteOldApks(pkg.version);
 
-      if (pkg.installerStore == 'com.android.vending') return;
+      if (pkg.installerStore == 'com.android.vending') return UpdateCheckResult.unsupported;
 
       final res = await http
           .get(
@@ -64,11 +80,11 @@ class AppUpdateService {
             headers: {'Accept': 'application/vnd.github+json'},
           )
           .timeout(const Duration(seconds: 15));
-      if (res.statusCode != 200) return;
+      if (res.statusCode != 200) return UpdateCheckResult.failed;
 
       final json = jsonDecode(res.body) as Map<String, dynamic>;
       final tag = json['tag_name'] as String? ?? '';
-      if (!_isNewer(tag, pkg.version)) return;
+      if (!_isNewer(tag, pkg.version)) return UpdateCheckResult.upToDate;
 
       final assets = ((json['assets'] as List?) ?? const []).cast<Map<String, dynamic>>();
       Map<String, dynamic>? apk;
@@ -78,10 +94,14 @@ class AppUpdateService {
           break;
         }
       }
-      if (apk == null) return;
+      if (apk == null) return UpdateCheckResult.noApk;
 
       final prefs = await SharedPreferences.getInstance();
-      if (prefs.getString(_dismissedKey) == tag) return;
+      if (manual) {
+        await prefs.remove(_dismissedKey);
+      } else if (prefs.getString(_dismissedKey) == tag) {
+        return UpdateCheckResult.upToDate;
+      }
 
       info = UpdateInfo(
         tag: tag,
@@ -91,8 +111,12 @@ class AppUpdateService {
         notes: _cleanNotes(json['body'] as String? ?? ''),
       );
       status.value = UpdateStatus.available;
+      return UpdateCheckResult.available;
     } catch (e) {
       _log.fine('Update check failed: $e');
+      return UpdateCheckResult.failed;
+    } finally {
+      _checking = false;
     }
   }
 
@@ -208,13 +232,27 @@ class UpdateBanner extends StatefulWidget {
   State<UpdateBanner> createState() => _UpdateBannerState();
 }
 
-class _UpdateBannerState extends State<UpdateBanner> {
+class _UpdateBannerState extends State<UpdateBanner> with WidgetsBindingObserver {
   final _service = AppUpdateService.instance;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_service.check());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_service.check());
+    }
   }
 
   String _subtitle(UpdateStatus status) => switch (status) {
