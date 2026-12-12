@@ -59,6 +59,9 @@ private val SKIP_SIZE = 28.dp
 private val LOGO_SIZE = 18.dp
 private val CARD_PADDING = 14.dp
 
+// Narrow widgets shorter than this are treated as 2x2 (no text under the artwork).
+private val TWO_BY_TWO_MAX_HEIGHT = 160.dp
+
 // Translucent card colours so the wallpaper shows through (glass look).
 private const val GLASS_ALPHA = 0.62f
 private val IDLE_BG = 0x99505050.toInt()
@@ -135,6 +138,7 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
     val showGrid = wide && size.height >= LARGE.height && recents.isNotEmpty()
     val showRow = wide && !showGrid && size.height >= 200.dp && recents.isNotEmpty()
     val showVerticalRecents = !wide && size.height >= 220.dp && recents.isNotEmpty()
+    val twoByTwo = !wide && size.height < TWO_BY_TWO_MAX_HEIGHT
     val accent = art.accent
     val tinted = data.isPlaying && accent != null
     val bgInt = if (tinted) accent!! else IDLE_BG
@@ -216,7 +220,7 @@ private fun WidgetContent(context: Context, data: WidgetData, art: ResolvedArt, 
                     Spacer(modifier = GlanceModifier.defaultWeight())
                     RecentsVertical(context, recents, fgInt, fg)
                     Spacer(modifier = GlanceModifier.defaultWeight())
-                } else {
+                } else if (!twoByTwo) {
                     Spacer(modifier = GlanceModifier.defaultWeight())
                     Text(
                         text = title,
