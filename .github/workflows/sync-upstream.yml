@@ -1,18 +1,161 @@
-name: Sync fork with upstream
+name: Sync upstream and release
 
 on:
   schedule:
     - cron: "0 3 * * *"
   workflow_dispatch:
+    inputs:
+      force:
+        description: Release even if upstream has no new commits
+        type: boolean
+        default: false
 
 permissions:
   contents: write
+  issues: write
+
+concurrency:
+  group: upstream-release
+  cancel-in-progress: false
 
 jobs:
-  sync:
+  sync-and-release:
+    name: Merge upstream, build, release
     runs-on: ubuntu-latest
     steps:
-      - name: Fast-forward redesign from upstream
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh repo sync ${{ github.repository }} --source jmshrv/finamp --branch redesign
+    - name: Clone repository (widget branch)
+      uses: actions/checkout@v6
+      with:
+        ref: widget
+        fetch-depth: 0
+        token: ${{ secrets.WORKFLOW_PAT || secrets.GITHUB_TOKEN }}
+
+    - name: Merge upstream into redesign and widget
+      id: merge
+      env:
+        FORCE: ${{ inputs.force }}
+      run: |
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git remote add upstream https://github.com/jmshrv/finamp.git
+        git fetch upstream redesign
+        git fetch origin redesign widget --tags
+        if git merge-base --is-ancestor upstream/redesign origin/widget && [ "$FORCE" != "true" ]; then
+          echo "state=none" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        git checkout -B redesign origin/redesign
+        if ! git merge upstream/redesign --no-edit; then
+          git merge --abort
+          echo "state=conflict" >> "$GITHUB_OUTPUT"
+          echo "where=upstream into redesign" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        git checkout widget
+        if ! git merge redesign --no-edit; then
+          git merge --abort
+          echo "state=conflict" >> "$GITHUB_OUTPUT"
+          echo "where=redesign into widget" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        echo "state=ready" >> "$GITHUB_OUTPUT"
+
+    - name: Report merge conflict
+      if: steps.merge.outputs.state == 'conflict'
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        gh issue create --repo "${{ github.repository }}" \
+          --title "Automatic upstream merge needs manual work" \
+          --body "The nightly job could not merge ${{ steps.merge.outputs.where }} cleanly, so no release was made. Merge it by hand, then run the workflow again."
+        exit 1
+
+    - uses: actions/setup-java@v5
+      if: steps.merge.outputs.state == 'ready'
+      with:
+        distribution: 'zulu'
+        java-version: '17'
+
+    - name: Determine Flutter version
+      if: steps.merge.outputs.state == 'ready'
+      id: flutter-version
+      uses: ./.github/actions/flutter-version
+
+    - name: Set up Flutter
+      if: steps.merge.outputs.state == 'ready'
+      uses: subosito/flutter-action@v2
+      with:
+        channel: master
+        flutter-version: ${{ steps.flutter-version.outputs.version }}
+        cache: false
+        pub-cache: true
+        pub-cache-key: "flutter-pub-:os:-:channel:-:version:-:arch:-:hash:"
+
+    - name: Gradle cache
+      if: steps.merge.outputs.state == 'ready'
+      uses: actions/cache@v5
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+        key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+        restore-keys: ${{ runner.os }}-gradle-
+
+    - name: Set up signing key
+      if: steps.merge.outputs.state == 'ready'
+      env:
+        KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      run: |
+        echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.jks
+        {
+          echo "storeFile=release.jks"
+          echo "storePassword=$KEYSTORE_PASSWORD"
+          echo "keyAlias=$KEY_ALIAS"
+          echo "keyPassword=$KEY_PASSWORD"
+        } > android/key.properties
+
+    - name: Get packages
+      if: steps.merge.outputs.state == 'ready'
+      run: flutter pub get
+
+    - name: Choose next version
+      if: steps.merge.outputs.state == 'ready'
+      id: version
+      run: |
+        LAST=$(git tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1 || true)
+        if [ -z "$LAST" ]; then
+          NEXT=v0.1.0
+        else
+          IFS=. read -r MA MI PA <<< "${LAST#v}"
+          NEXT="v$MA.$MI.$((PA+1))"
+        fi
+        echo "tag=$NEXT" >> "$GITHUB_OUTPUT"
+
+    - name: Build release APK
+      if: steps.merge.outputs.state == 'ready'
+      run: |
+        flutter build apk --release \
+          --build-name="${TAG#v}" \
+          --build-number=$((1000 + GITHUB_RUN_NUMBER))
+        mv build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/finamp-widget.apk
+      env:
+        TAG: ${{ steps.version.outputs.tag }}
+
+    - name: Push branches, tag and publish release
+      if: steps.merge.outputs.state == 'ready'
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        TAG: ${{ steps.version.outputs.tag }}
+      run: |
+        git push origin redesign widget
+        git tag "$TAG" widget
+        git push origin "$TAG"
+        gh release create "$TAG" build/app/outputs/flutter-apk/finamp-widget.apk \
+          --repo "${{ github.repository }}" \
+          --title "$TAG" \
+          --notes "Automatic release that merges the latest upstream Finamp changes." \
+          --generate-notes \
+          --latest
