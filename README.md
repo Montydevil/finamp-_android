@@ -21,4 +21,4 @@ Download `finamp-widget.apk` from the latest release. After the first install, t
 
 ## Status and upstream
 
-Many changes have not been fully tested. Branding, the updater and the widget are specific to this fork. The lyrics fix and in-album search could be offered upstream as separate pull requests.
+Many changes have not been fully tested. Branding, the updater and the widget are specific to this fork. 
