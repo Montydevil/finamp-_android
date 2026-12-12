@@ -335,7 +335,7 @@ private fun RecentsVertical(context: Context, recents: List<RecentTile>, fgInt: 
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 rowTiles.forEach { tile ->
                     Column(modifier = GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        RecentTileView(context, tile, fgInt, fg, showName = false)
+                        RecentTileView(context, tile, fgInt, fg)
                     }
                 }
                 repeat(2 - rowTiles.size) {
