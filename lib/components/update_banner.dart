@@ -53,6 +53,9 @@ class AppUpdateService {
     try {
       final pkg = await PackageInfo.fromPlatform();
       if (pkg.packageName != _releaseApplicationId) return;
+
+      await _deleteOldApks(pkg.version);
+
       if (pkg.installerStore == 'com.android.vending') return;
 
       final res = await http
@@ -90,6 +93,26 @@ class AppUpdateService {
       status.value = UpdateStatus.available;
     } catch (e) {
       _log.fine('Update check failed: $e');
+    }
+  }
+
+  /// Deletes downloaded update APKs for the installed version or older.
+  /// An APK for a newer version that is still waiting to be installed is kept.
+  Future<void> _deleteOldApks(String installedVersion) async {
+    try {
+      final dir = await getTemporaryDirectory();
+      final pattern = RegExp(r'^finamp-update-(.+)\.apk$');
+      await for (final entity in dir.list()) {
+        if (entity is! File) continue;
+        final match = pattern.firstMatch(entity.uri.pathSegments.last);
+        if (match == null) continue;
+        if (!_isNewer(match.group(1)!, installedVersion)) {
+          await entity.delete();
+          _log.fine('Deleted old update file ${entity.path}');
+        }
+      }
+    } catch (e) {
+      _log.fine('Could not clean up old update files: $e');
     }
   }
 
