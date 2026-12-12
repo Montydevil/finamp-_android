@@ -7,6 +7,7 @@ import 'package:finamp/components/MusicScreen/music_screen_tab_view.dart';
 import 'package:finamp/components/MusicScreen/sort_and_filter_row.dart';
 import 'package:finamp/components/global_snackbar.dart';
 import 'package:finamp/components/now_playing_bar.dart';
+import 'package:finamp/components/update_banner.dart';
 import 'package:finamp/l10n/app_localizations.dart';
 import 'package:finamp/menus/music_screen_drawer.dart';
 import 'package:finamp/models/finamp_models.dart';
@@ -267,7 +268,11 @@ class _MusicScreenState extends ConsumerState<MusicScreen> with TickerProviderSt
           padding: EdgeInsets.only(right: ref.watch(finampSettingsProvider.showFastScroller) ? 24.0 : 8.0),
           child: getFloatingActionButton(sortedTabs.toList()),
         ),
-        body: Builder(
+        body: Column(
+          children: [
+            if (widget.showHeader) const UpdateBanner(),
+            Expanded(
+              child: Builder(
           builder: (context) {
             final child = TabBarView(
               controller: _tabController,
@@ -346,7 +351,7 @@ class _MusicScreenState extends ConsumerState<MusicScreen> with TickerProviderSt
             );
 
             // This tracks whether the latest scroll was the tabbar or a child widget.
-            // The drawer open gesture ignores the gesture arena because it always looses to the tab view, and instead
+            // The drawer open gesture ignores the gesture arena because it always looses to the tabview, and instead
             // uses this variable and a check of the tab index to determine when to fire.
             bool tabbarScrolling = false;
 
@@ -378,6 +383,9 @@ class _MusicScreenState extends ConsumerState<MusicScreen> with TickerProviderSt
 
             return child;
           },
+              ),
+            ),
+          ],
         ),
       ),
     );
