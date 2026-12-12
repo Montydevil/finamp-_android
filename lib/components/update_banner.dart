@@ -8,7 +8,6 @@ import 'package:logging/logging.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 enum UpdateStatus { hidden, available, downloading, ready, failed }
 
@@ -41,7 +40,6 @@ class AppUpdateService {
   static final _log = Logger('AppUpdateService');
   static const _repo = 'Montydevil/finamp-_android';
   static const _releaseApplicationId = 'com.unicornsonlsd.finamp.glass';
-  static const _dismissedKey = 'finamp_update_dismissed_tag';
   static const _minCheckGap = Duration(minutes: 1);
 
   final status = ValueNotifier<UpdateStatus>(UpdateStatus.hidden);
@@ -53,7 +51,8 @@ class AppUpdateService {
 
   /// Checks GitHub for a newer release. Automatic checks run each time the app
   /// is opened or brought back to the foreground, with a short gap between them.
-  /// A manual check ignores that gap and shows a dismissed update again.
+  /// A manual check ignores that gap. Dismissing the banner only hides it until
+  /// the next time the app is opened.
   Future<UpdateCheckResult> check({bool manual = false}) async {
     if (!Platform.isAndroid) return UpdateCheckResult.unsupported;
     if (status.value == UpdateStatus.downloading || status.value == UpdateStatus.ready) {
@@ -62,6 +61,10 @@ class AppUpdateService {
     if (_checking) return UpdateCheckResult.busy;
     final last = _lastCheck;
     if (!manual && last != null && DateTime.now().difference(last) < _minCheckGap) {
+      // Too soon for another network check, but bring back a dismissed banner.
+      if (info != null && status.value == UpdateStatus.hidden) {
+        status.value = UpdateStatus.available;
+      }
       return UpdateCheckResult.busy;
     }
     _checking = true;
@@ -95,13 +98,6 @@ class AppUpdateService {
         }
       }
       if (apk == null) return UpdateCheckResult.noApk;
-
-      final prefs = await SharedPreferences.getInstance();
-      if (manual) {
-        await prefs.remove(_dismissedKey);
-      } else if (prefs.getString(_dismissedKey) == tag) {
-        return UpdateCheckResult.upToDate;
-      }
 
       info = UpdateInfo(
         tag: tag,
@@ -213,12 +209,8 @@ class AppUpdateService {
     await OpenFilex.open(f.path, type: 'application/vnd.android.package-archive');
   }
 
+  /// Hides the banner until the app is next opened or brought to the foreground.
   Future<void> dismiss() async {
-    final i = info;
-    if (i != null) {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_dismissedKey, i.tag);
-    }
     status.value = UpdateStatus.hidden;
   }
 }
