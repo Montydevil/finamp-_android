@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 
 const double _restThickness = 3.0;
 const double _dragThickness = 8.0;
+const double _minThumbLength = 72.0;
+const double _touchStripWidth = 40.0;
 
 /// A [PaddedCustomScrollview] with a draggable scroll bar. It replaces the app's
 /// default scroll bar, and its thumb is slim at rest and smoothly grows while it
-/// is being dragged.
+/// is being touched.
 class DragScrollbarScrollview extends StatefulWidget {
   const DragScrollbarScrollview({super.key, required this.slivers});
 
@@ -18,13 +20,33 @@ class DragScrollbarScrollview extends StatefulWidget {
   State<DragScrollbarScrollview> createState() => _DragScrollbarScrollviewState();
 }
 
-class _DragScrollbarScrollviewState extends State<DragScrollbarScrollview> {
+class _DragScrollbarScrollviewState extends State<DragScrollbarScrollview> with SingleTickerProviderStateMixin {
   final ScrollController _controller = ScrollController();
+  late final AnimationController _grow = AnimationController(vsync: this, duration: const Duration(milliseconds: 180));
+  int? _activePointer;
 
   @override
   void dispose() {
+    _grow.dispose();
     _controller.dispose();
     super.dispose();
+  }
+
+  void _onPointerDown(PointerDownEvent event) {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null) return;
+    final pos = box.globalToLocal(event.position);
+    if (pos.dx >= box.size.width - _touchStripWidth) {
+      _activePointer = event.pointer;
+      _grow.forward();
+    }
+  }
+
+  void _onPointerEnd(PointerEvent event) {
+    if (_activePointer == event.pointer) {
+      _activePointer = null;
+      _grow.reverse();
+    }
   }
 
   @override
@@ -33,26 +55,43 @@ class _DragScrollbarScrollviewState extends State<DragScrollbarScrollview> {
     // Switch off the app-wide scroll bar so only this one is drawn.
     return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-      child: _GrowScrollbar(
-        controller: _controller,
-        thumbColor: thumbColor,
-        child: PaddedCustomScrollview(controller: _controller, slivers: widget.slivers),
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: _onPointerDown,
+        onPointerUp: _onPointerEnd,
+        onPointerCancel: _onPointerEnd,
+        child: _GrowScrollbar(
+          controller: _controller,
+          thumbColor: thumbColor,
+          grow: _grow,
+          child: PaddedCustomScrollview(controller: _controller, slivers: widget.slivers),
+        ),
       ),
     );
   }
 }
 
 class _GrowScrollbar extends RawScrollbar {
-  const _GrowScrollbar({required super.child, required super.controller, super.thumbColor})
-    : super(interactive: true, radius: const Radius.circular(8), thickness: _restThickness);
+  const _GrowScrollbar({required super.child, required super.controller, super.thumbColor, required this.grow})
+    : super(
+        interactive: true,
+        radius: const Radius.circular(8),
+        thickness: _restThickness,
+        minThumbLength: _minThumbLength,
+      );
+
+  final Animation<double> grow;
 
   @override
   RawScrollbarState<_GrowScrollbar> createState() => _GrowScrollbarState();
 }
 
 class _GrowScrollbarState extends RawScrollbarState<_GrowScrollbar> {
-  late final AnimationController _grow = AnimationController(vsync: this, duration: const Duration(milliseconds: 180))
-    ..addListener(updateScrollbarPainter);
+  @override
+  void initState() {
+    super.initState();
+    widget.grow.addListener(updateScrollbarPainter);
+  }
 
   @override
   void updateScrollbarPainter() {
@@ -60,25 +99,13 @@ class _GrowScrollbarState extends RawScrollbarState<_GrowScrollbar> {
     scrollbarPainter.thickness = lerpDouble(
       _restThickness,
       _dragThickness,
-      Curves.easeOutCubic.transform(_grow.value),
+      Curves.easeOutCubic.transform(widget.grow.value),
     )!;
   }
 
   @override
-  void handleThumbPressStart(Offset localPosition) {
-    super.handleThumbPressStart(localPosition);
-    _grow.forward();
-  }
-
-  @override
-  void handleThumbPressEnd(Offset localPosition, Velocity velocity) {
-    super.handleThumbPressEnd(localPosition, velocity);
-    _grow.reverse();
-  }
-
-  @override
   void dispose() {
-    _grow.dispose();
+    widget.grow.removeListener(updateScrollbarPainter);
     super.dispose();
   }
 }
