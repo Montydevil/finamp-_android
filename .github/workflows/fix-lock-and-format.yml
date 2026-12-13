@@ -2,6 +2,11 @@ name: Fix lockfile and formatting
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - widget
+    paths:
+      - '.github/workflows/fix-lock-and-format.yml'
 
 permissions:
   contents: write
