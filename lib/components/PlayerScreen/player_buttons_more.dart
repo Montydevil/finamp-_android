@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:finamp/components/PlayerScreen/queue_source_helper.dart';
 import 'package:finamp/l10n/app_localizations.dart';
 import 'package:finamp/menus/track_menu.dart';
@@ -22,9 +24,9 @@ class PlayerButtonsMore extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Semantics(
+    final menuButton = Semantics(
       label: AppLocalizations.of(context)!.trackMenuButtonTooltip,
-      excludeSemantics: true, // replace child semantics with custom semantics
+      excludeSemantics: true,
       container: true,
       child: IconTheme(
         data: IconThemeData(color: IconTheme.of(context).color, size: 24),
@@ -38,7 +40,7 @@ class PlayerButtonsMore extends ConsumerWidget {
             await showModalTrackMenu(
               context: context,
               item: item!,
-              showPlaybackControls: true, // show controls on player screen
+              showPlaybackControls: true,
               showHiddenPlayerActions: showHiddenPlayerActions,
               parentItem: inPlaylist ? queueItem!.source.item : null,
               showQueueActions: true,
@@ -47,5 +49,21 @@ class PlayerButtonsMore extends ConsumerWidget {
         ),
       ),
     );
+
+    if (!Platform.isAndroid) {
+      return menuButton;
+    }
+
+    final castButton = IconTheme(
+      data: IconThemeData(color: IconTheme.of(context).color, size: 24),
+      child: IconButton(
+        tooltip: 'Cast / output device',
+        icon: const Icon(Icons.cast),
+        visualDensity: VisualDensity.compact,
+        onPressed: () => audioHandler.showOutputSwitcherDialog(),
+      ),
+    );
+
+    return Row(mainAxisSize: MainAxisSize.min, children: [castButton, menuButton]);
   }
 }
