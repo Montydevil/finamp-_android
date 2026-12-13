@@ -9,6 +9,7 @@ import 'package:flutter/scheduler.dart' show Ticker;
 
 const double _minThumbLength = 72.0;
 const double _hitWidth = 40.0;
+const double _bottomGap = 8.0;
 const Duration _bumpDuration = Duration(milliseconds: 180);
 const Duration _hideDelay = Duration(milliseconds: 1200);
 const String _logoAsset = 'assets/icon/icon_white_noborder.png';
@@ -118,7 +119,9 @@ class _DragScrollbarScrollviewState extends State<DragScrollbarScrollview> with 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
+    final padding = MediaQuery.paddingOf(context);
+    final topInset = padding.top + kToolbarHeight;
+    final bottomInset = padding.bottom + _bottomGap;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -137,7 +140,7 @@ class _DragScrollbarScrollviewState extends State<DragScrollbarScrollview> with 
         ),
         Positioned.fill(
           child: Padding(
-            padding: EdgeInsets.only(top: topInset),
+            padding: EdgeInsets.only(top: topInset, bottom: bottomInset),
             child: LayoutBuilder(
               builder: (context, constraints) => AnimatedBuilder(
                 animation: Listenable.merge([_controller, _tick, _bump, _fade]),
