@@ -156,19 +156,18 @@ class _DragScrollbarScrollviewState extends State<DragScrollbarScrollview> with 
                     ),
                   ),
                   if (logoOpacity > 0)
-  Opacity(
-    opacity: logoOpacity,
-    child: Center(
-      child: Image.asset(
-        _logoAsset,
-        width: 14,
-        height: 14,
-        color: scheme.onSurface.withValues(alpha: 0.9),
-        colorBlendMode: BlendMode.srcIn,
-        filterQuality: FilterQuality.high,
-      ),
-    ),
-  ),
+                    Opacity(
+                      opacity: logoOpacity,
+                      child: Center(
+                        child: Image.asset(
+                          _logoAsset,
+                          width: 14,
+                          height: 14,
+                          color: scheme.onSurface.withValues(alpha: 0.9),
+                          colorBlendMode: BlendMode.srcIn,
+                          filterQuality: FilterQuality.high,
+                        ),
+                      ),
                     ),
                 ],
               ),
