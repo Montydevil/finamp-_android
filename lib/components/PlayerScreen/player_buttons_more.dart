@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:finamp/components/PlayerScreen/cast_button.dart';
 import 'package:finamp/components/PlayerScreen/queue_source_helper.dart';
 import 'package:finamp/l10n/app_localizations.dart';
 import 'package:finamp/menus/track_menu.dart';
@@ -54,16 +55,21 @@ class PlayerButtonsMore extends ConsumerWidget {
       return menuButton;
     }
 
-    final castButton = IconTheme(
+    final outputButton = IconTheme(
       data: IconThemeData(color: IconTheme.of(context).color, size: 24),
       child: IconButton(
-        tooltip: 'Cast / output device',
-        icon: const Icon(Icons.cast),
+        tooltip: 'Output device',
+        icon: const Icon(Icons.speaker_group),
         visualDensity: VisualDensity.compact,
         onPressed: () => audioHandler.showOutputSwitcherDialog(),
       ),
     );
 
-    return Row(mainAxisSize: MainAxisSize.min, children: [castButton, menuButton]);
+    final castButton = IconTheme(
+      data: IconThemeData(color: IconTheme.of(context).color, size: 24),
+      child: const CastButton(),
+    );
+
+    return Row(mainAxisSize: MainAxisSize.min, children: [outputButton, castButton, menuButton]);
   }
 }
