@@ -37,14 +37,12 @@ class CastService {
       final manager = GoogleCastSessionManager.instance;
       await manager.startSessionWithDevice(device);
       for (var i = 0; i < 20; i++) {
-        if (manager.connectionState ==
-            GoogleCastConnectState.ConnectionStateConnected) {
+        if (manager.connectionState == GoogleCastConnectState.connected) {
           break;
         }
         await Future.delayed(const Duration(milliseconds: 500));
       }
-      if (manager.connectionState !=
-          GoogleCastConnectState.ConnectionStateConnected) {
+      if (manager.connectionState != GoogleCastConnectState.connected) {
         throw Exception('Cast session did not connect');
       }
       if (item == null) return;
@@ -55,7 +53,7 @@ class CastService {
       await GoogleCastRemoteMediaClient.instance.loadMedia(
         GoogleCastMediaInformationIOS(
           contentId: id,
-          streamType: CastMediaStreamType.BUFFERED,
+          streamType: CastMediaStreamType.buffered,
           contentUrl: CastStreamUrl.forTrack(id),
           contentType: 'audio/mpeg',
         ),
