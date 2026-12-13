@@ -5,12 +5,16 @@ import 'dart:ui' show ImageFilter, lerpDouble;
 import 'package:finamp/components/padded_custom_scrollview.dart';
 import 'package:finamp/components/scrollbar_bump_painter.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show Ticker;
 
 const double _minThumbLength = 72.0;
 const double _hitWidth = 40.0;
 const Duration _bumpDuration = Duration(milliseconds: 180);
 const Duration _hideDelay = Duration(milliseconds: 1200);
 const String _logoAsset = 'assets/icon/icon_white_noborder.png';
+
+// Smoothing time while dragging. Lower is snappier, higher is floatier.
+const double _glideSeconds = 0.07;
 
 class DragScrollbarScrollview extends StatefulWidget {
   const DragScrollbarScrollview({super.key, required this.slivers});
@@ -31,12 +35,16 @@ class _DragScrollbarScrollviewState extends State<DragScrollbarScrollview> with 
     reverseCurve: Curves.easeInCubic,
   );
   late final AnimationController _fade = AnimationController(vsync: this, duration: const Duration(milliseconds: 200));
+  late final Ticker _glide = createTicker(_onGlide);
   Timer? _hideTimer;
   bool _dragging = false;
+  double _target = 0;
+  Duration _lastTick = Duration.zero;
 
   @override
   void dispose() {
     _hideTimer?.cancel();
+    _glide.dispose();
     _bumpController.dispose();
     _fade.dispose();
     _tick.dispose();
@@ -62,12 +70,39 @@ class _DragScrollbarScrollviewState extends State<DragScrollbarScrollview> with 
     return false;
   }
 
+  void _startGlide() {
+    if (!_controller.hasClients) return;
+    _target = _controller.position.pixels;
+    _lastTick = Duration.zero;
+    if (!_glide.isActive) _glide.start();
+  }
+
+  void _onGlide(Duration elapsed) {
+    if (!_controller.hasClients) {
+      _glide.stop();
+      return;
+    }
+    final dt = ((elapsed - _lastTick).inMicroseconds / 1e6).clamp(0.0, 0.05);
+    _lastTick = elapsed;
+    final pos = _controller.position;
+    final target = _target.clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    final diff = target - pos.pixels;
+    if (diff.abs() < 0.5) {
+      _controller.jumpTo(target);
+      if (!_dragging) _glide.stop();
+      return;
+    }
+    final k = 1 - math.exp(-dt / _glideSeconds);
+    _controller.jumpTo(pos.pixels + diff * k);
+  }
+
   void _setDragging(bool value) {
     _dragging = value;
     if (value) {
       _hideTimer?.cancel();
       _fade.forward();
       _bumpController.forward();
+      _startGlide();
     } else {
       _bumpController.reverse();
       _scheduleHide();
@@ -76,13 +111,14 @@ class _DragScrollbarScrollviewState extends State<DragScrollbarScrollview> with 
 
   void _dragBy(double dy, double maxExtent, double track) {
     if (!_controller.hasClients || track <= 0) return;
-    final target = (_controller.position.pixels + dy * maxExtent / track).clamp(0.0, maxExtent);
-    _controller.jumpTo(target);
+    if (!_glide.isActive) _startGlide();
+    _target = (_target + dy * maxExtent / track).clamp(0.0, maxExtent);
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final topInset = MediaQuery.paddingOf(context).top + kToolbarHeight;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -100,10 +136,13 @@ class _DragScrollbarScrollviewState extends State<DragScrollbarScrollview> with 
           ),
         ),
         Positioned.fill(
-          child: LayoutBuilder(
-            builder: (context, constraints) => AnimatedBuilder(
-              animation: Listenable.merge([_controller, _tick, _bump, _fade]),
-              builder: (context, _) => _buildBar(constraints.maxHeight, scheme),
+          child: Padding(
+            padding: EdgeInsets.only(top: topInset),
+            child: LayoutBuilder(
+              builder: (context, constraints) => AnimatedBuilder(
+                animation: Listenable.merge([_controller, _tick, _bump, _fade]),
+                builder: (context, _) => _buildBar(constraints.maxHeight, scheme),
+              ),
             ),
           ),
         ),
