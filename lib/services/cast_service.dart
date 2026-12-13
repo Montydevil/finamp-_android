@@ -17,6 +17,8 @@ class CastService {
 
   final isCasting = ValueNotifier<bool>(false);
   bool _ready = false;
+  bool _connecting = false;
+  bool _loaded = false;
 
   void init() {
     _log.info('init() called, ready=$_ready, android=${Platform.isAndroid}');
@@ -36,11 +38,19 @@ class CastService {
     }
     GoogleCastSessionManager.instance.currentSessionStream.listen(
       (session) {
-        _log.info(
-          'Session changed: session=${session != null}, '
-          'state=${GoogleCastSessionManager.instance.connectionState}',
-        );
+        final state = GoogleCastSessionManager.instance.connectionState;
+        _log.info('Session changed: session=${session != null}, state=$state');
         isCasting.value = session != null;
+        if (session == null) {
+          _loaded = false;
+          return;
+        }
+        // A session can also be started outside connect(), for example from the
+        // system output picker. Hand playback over in that case too.
+        if (!_connecting && !_loaded && state == GoogleCastConnectState.connected) {
+          _log.info('Session started outside connect(), loading current media');
+          unawaited(_loadCurrent());
+        }
       },
       onError: (Object e, StackTrace st) =>
           _log.severe('Session stream error', e, st),
@@ -54,11 +64,8 @@ class CastService {
 
   Future<void> connect(GoogleCastDevice device) async {
     _log.info('connect() called for device: $device');
+    _connecting = true;
     try {
-      final handler = GetIt.instance<MusicPlayerBackgroundTask>();
-      final item = handler.mediaItem.value;
-      final position = handler.playbackState.value.position;
-      _log.info('Current item: ${item?.title}, position: $position');
       final manager = GoogleCastSessionManager.instance;
       _log.info('Starting session, state=${manager.connectionState}');
       final started = await manager.startSessionWithDevice(device);
@@ -76,8 +83,25 @@ class CastService {
         );
       }
       _log.info('Session connected');
+      await _loadCurrent();
+    } catch (e, st) {
+      _log.severe('Casting failed', e, st);
+      GlobalSnackbar.error(e);
+    } finally {
+      _connecting = false;
+    }
+  }
+
+  Future<void> _loadCurrent() async {
+    _loaded = true;
+    try {
+      final handler = GetIt.instance<MusicPlayerBackgroundTask>();
+      final item = handler.mediaItem.value;
+      final position = handler.playbackState.value.position;
+      _log.info('Current item: ${item?.title}, position: $position');
       if (item == null) {
         _log.warning('No current media item, nothing to load');
+        _loaded = false;
         return;
       }
       final dto = BaseItemDto.fromJson(
@@ -103,7 +127,8 @@ class CastService {
       _log.info('loadMedia completed, pausing local playback');
       await handler.pause();
     } catch (e, st) {
-      _log.severe('Casting failed', e, st);
+      _loaded = false;
+      _log.severe('Loading media on the cast device failed', e, st);
       GlobalSnackbar.error(e);
     }
   }
