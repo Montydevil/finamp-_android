@@ -182,7 +182,7 @@ dependencies:
       ref: c1bd562a83791c12b681d2161ce77d8af58b34de
   diacritic: ^0.1.6
   mini_music_visualizer: ^1.1.4
-  flutter_chrome_cast: ^1.5.0
+  flutter_chrome_cast: ^1.4.8
 
 dev_dependencies:
   flutter_test:
