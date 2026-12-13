@@ -39,6 +39,25 @@ bool _trackMatchesSearch(BaseItemDto track, String query) {
   return fields.any((s) => s != null && s.toLowerCase().contains(q));
 }
 
+/// A draggable scroll bar whose thumb is thin at rest and widens while it is being dragged.
+class _DragScrollbar extends StatelessWidget {
+  const _DragScrollbar({required this.controller, required this.child});
+
+  final ScrollController controller;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ScrollbarTheme(
+      data: ScrollbarTheme.of(context).copyWith(
+        thickness: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.dragged) ? 14.0 : 4.0),
+        radius: const Radius.circular(8),
+      ),
+      child: Scrollbar(controller: controller, interactive: true, child: child),
+    );
+  }
+}
+
 class AlbumScreenContent extends ConsumerStatefulWidget {
   const AlbumScreenContent({super.key, required this.parent, this.genreFilter});
 
@@ -163,9 +182,8 @@ class _AlbumScreenContentState extends ConsumerState<AlbumScreenContent> {
       onPopInvokedWithResult: (didPop, result) {
         if (_searching) _stopSearch();
       },
-      child: Scrollbar(
+      child: _DragScrollbar(
         controller: _scrollController,
-        interactive: true,
         child: PaddedCustomScrollview(
           controller: _scrollController,
           slivers: [
