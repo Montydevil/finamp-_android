@@ -215,8 +215,11 @@ class MainActivity : AudioServiceActivity() {
                             "isSelected" to route.isSelected,
                             "deviceType" to route.deviceType,
                             "description" to route.description,
-                            "extras" to route.extras,
-                            "iconUri" to route.iconUri,
+                            // Cast routes put a Bundle in extras, which the method channel cannot send.
+                            "extras" to route.extras?.let { extras ->
+                                extras.keySet().associateWith { key -> extras.get(key)?.toString() }
+                            },
+                            "iconUri" to route.iconUri?.toString(),
                             // "controlFilters" to route.controlFilters,
                         )
                     })
