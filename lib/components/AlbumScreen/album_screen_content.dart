@@ -58,6 +58,7 @@ class _AlbumScreenContentState extends ConsumerState<AlbumScreenContent> {
 
   StreamSubscription<void>? _listener;
 
+  final ScrollController _scrollController = ScrollController();
   final TextEditingController _searchController = TextEditingController();
   Timer? _searchDebounce;
   bool _searching = false;
@@ -99,6 +100,7 @@ class _AlbumScreenContentState extends ConsumerState<AlbumScreenContent> {
     _listener?.cancel();
     _searchDebounce?.cancel();
     _searchController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -161,156 +163,162 @@ class _AlbumScreenContentState extends ConsumerState<AlbumScreenContent> {
       onPopInvokedWithResult: (didPop, result) {
         if (_searching) _stopSearch();
       },
-      child: PaddedCustomScrollview(
-      slivers: [
-        SliverLayoutBuilder(
-          builder: (context, constraints) {
-            final maxActions = constraints.crossAxisExtent ~/ 48.0;
-            final actions = [
-              IconButtonWithSemantics(
-                label: _searching ? context.l10n.clear : context.l10n.search,
-                icon: _searching ? TablerIcons.x : TablerIcons.search,
-                onPressed: _searching ? _stopSearch : _startSearch,
-              ),
-              if (maxActions >= 10 &&
-                  parentIsPlaylist &&
-                  !ref.watch(finampSettingsProvider.isOffline) &&
-                  ref.watch(canEditPlaylistProvider(widget.parent)))
-                PlaylistEditButton(playlist: widget.parent),
-              FavoriteButton(item: widget.parent, visualDensity: VisualDensity.standard),
-              if (maxActions >= 9 && !isLoading)
-                DownloadButton(
-                  item: downloadStub,
-                  children: allTracks,
-                  downloadDisabled: disableDownloads,
-                  customTooltip: disableDownloads ? context.l10n.downloadButtonDisabledGenreFilterTooltip : null,
-                ),
-              IconButton(
-                icon: const Icon(Icons.more_vert),
-                onPressed: () {
-                  openItemMenu(context: context, item: widget.parent);
-                },
-              ),
-            ];
+      child: Scrollbar(
+        controller: _scrollController,
+        interactive: true,
+        child: PaddedCustomScrollview(
+          controller: _scrollController,
+          slivers: [
+            SliverLayoutBuilder(
+              builder: (context, constraints) {
+                final maxActions = constraints.crossAxisExtent ~/ 48.0;
+                final actions = [
+                  IconButtonWithSemantics(
+                    label: _searching ? context.l10n.clear : context.l10n.search,
+                    icon: _searching ? TablerIcons.x : TablerIcons.search,
+                    onPressed: _searching ? _stopSearch : _startSearch,
+                  ),
+                  if (maxActions >= 10 &&
+                      parentIsPlaylist &&
+                      !ref.watch(finampSettingsProvider.isOffline) &&
+                      ref.watch(canEditPlaylistProvider(widget.parent)))
+                    PlaylistEditButton(playlist: widget.parent),
+                  FavoriteButton(item: widget.parent, visualDensity: VisualDensity.standard),
+                  if (maxActions >= 9 && !isLoading)
+                    DownloadButton(
+                      item: downloadStub,
+                      children: allTracks,
+                      downloadDisabled: disableDownloads,
+                      customTooltip: disableDownloads ? context.l10n.downloadButtonDisabledGenreFilterTooltip : null,
+                    ),
+                  IconButton(
+                    icon: const Icon(Icons.more_vert),
+                    onPressed: () {
+                      openItemMenu(context: context, item: widget.parent);
+                    },
+                  ),
+                ];
 
-            return SliverAppBar(
-              title: _searching
-                  ? TextField(
-                      controller: _searchController,
-                      autocorrect: false,
-                      enableSuggestions: true,
-                      autofocus: true,
-                      keyboardType: TextInputType.text,
-                      textInputAction: TextInputAction.search,
-                      onChanged: _onSearchChanged,
-                      onSubmitted: (value) {
-                        _searchDebounce?.cancel();
-                        setState(() => _query = value);
-                      },
-                      decoration: InputDecoration(
-                        border: InputBorder.none,
-                        hintText: MaterialLocalizations.of(context).searchFieldLabel,
-                        contentPadding: const EdgeInsets.only(left: 4.0, top: 8.0, bottom: 8.0),
-                        isDense: true,
+                return SliverAppBar(
+                  title: _searching
+                      ? TextField(
+                          controller: _searchController,
+                          autocorrect: false,
+                          enableSuggestions: true,
+                          autofocus: true,
+                          keyboardType: TextInputType.text,
+                          textInputAction: TextInputAction.search,
+                          onChanged: _onSearchChanged,
+                          onSubmitted: (value) {
+                            _searchDebounce?.cancel();
+                            setState(() => _query = value);
+                          },
+                          decoration: InputDecoration(
+                            border: InputBorder.none,
+                            hintText: MaterialLocalizations.of(context).searchFieldLabel,
+                            contentPadding: const EdgeInsets.only(left: 4.0, top: 8.0, bottom: 8.0),
+                            isDense: true,
+                          ),
+                        )
+                      : ((!parentIsPlaylist) ? Text(widget.parent.name ?? context.l10n.unknownName) : null),
+                  expandedHeight:
+                      kToolbarHeight + 125 + 18 + 100 + (parentIsPlaylist ? SortAndFilterRow.height + 10 : 0),
+                  // collapsedHeight: kToolbarHeight + 125 + 80,
+                  leading: FinampAppBarBackButton(),
+                  pinned: true,
+                  centerTitle: false,
+                  titleSpacing: 0,
+                  flexibleSpace: AlbumScreenContentFlexibleSpaceBar(
+                    parentItem: widget.parent,
+                    items: isLoading ? null : queueChildren,
+                    controller: sortAndFilterController,
+                  ),
+                  actions: actions,
+                );
+              },
+            ),
+            if (!isLoading &&
+                displayChildren.length > 1 &&
+                childrenPerDisc.length > 1) // show headers only for multi disc albums
+              for (var childrenOfThisDisc in childrenPerDisc) ...[
+                FinampSectionHeader(
+                  key: Key("${childrenOfThisDisc[0].id}-${childrenOfThisDisc[0].parentIndexNumber}"),
+                  title: childrenOfThisDisc[0].parentIndexNumber != null
+                      ? context.l10n.discNumber(childrenOfThisDisc[0].parentIndexNumber!)
+                      : context.l10n.discUnknown,
+                  actions: [
+                    IconButtonWithSemantics(
+                      onPressed: () async => await GetIt.instance<QueueService>().startPlayback(
+                        items: childrenOfThisDisc,
+                        source: QueueItemSource.fromBaseItem(widget.parent),
+                        order: FinampPlaybackOrder.linear,
                       ),
-                    )
-                  : ((!parentIsPlaylist) ? Text(widget.parent.name ?? context.l10n.unknownName) : null),
-              expandedHeight: kToolbarHeight + 125 + 18 + 100 + (parentIsPlaylist ? SortAndFilterRow.height + 10 : 0),
-              // collapsedHeight: kToolbarHeight + 125 + 80,
-              leading: FinampAppBarBackButton(),
-              pinned: true,
-              centerTitle: false,
-              titleSpacing: 0,
-              flexibleSpace: AlbumScreenContentFlexibleSpaceBar(
-                parentItem: widget.parent,
-                items: isLoading ? null : queueChildren,
-                controller: sortAndFilterController,
-              ),
-              actions: actions,
-            );
-          },
-        ),
-        if (!isLoading &&
-            displayChildren.length > 1 &&
-            childrenPerDisc.length > 1) // show headers only for multi disc albums
-          for (var childrenOfThisDisc in childrenPerDisc) ...[
-            FinampSectionHeader(
-              key: Key("${childrenOfThisDisc[0].id}-${childrenOfThisDisc[0].parentIndexNumber}"),
-              title: childrenOfThisDisc[0].parentIndexNumber != null
-                  ? context.l10n.discNumber(childrenOfThisDisc[0].parentIndexNumber!)
-                  : context.l10n.discUnknown,
-              actions: [
-                IconButtonWithSemantics(
-                  onPressed: () async => await GetIt.instance<QueueService>().startPlayback(
-                    items: childrenOfThisDisc,
-                    source: QueueItemSource.fromBaseItem(widget.parent),
-                    order: FinampPlaybackOrder.linear,
-                  ),
-                  label: context.l10n.playButtonLabel,
-                  icon: TablerIcons.player_play,
-                ),
-                IconButtonWithSemantics(
-                  onPressed: () async => await GetIt.instance<QueueService>().startPlayback(
-                    items: childrenOfThisDisc,
-                    source: QueueItemSource.fromBaseItem(widget.parent),
-                    order: FinampPlaybackOrder.shuffled,
-                  ),
-                  label: context.l10n.shuffleButtonLabel,
-                  icon: TablerIcons.arrows_shuffle,
-                ),
-                OverflowMenuButton(
-                  onPressed: () => showModalAlbumMenu(
+                      label: context.l10n.playButtonLabel,
+                      icon: TablerIcons.player_play,
+                    ),
+                    IconButtonWithSemantics(
+                      onPressed: () async => await GetIt.instance<QueueService>().startPlayback(
+                        items: childrenOfThisDisc,
+                        source: QueueItemSource.fromBaseItem(widget.parent),
+                        order: FinampPlaybackOrder.shuffled,
+                      ),
+                      label: context.l10n.shuffleButtonLabel,
+                      icon: TablerIcons.arrows_shuffle,
+                    ),
+                    OverflowMenuButton(
+                      onPressed: () => showModalAlbumMenu(
+                        context: context,
+                        album: AlbumDisc(widget.parent, tracks: childrenOfThisDisc),
+                      ),
+                      label: context.l10n.moreActionsOnAlbumDisc,
+                    ),
+                  ],
+                  onTap: () => showModalAlbumMenu(
                     context: context,
                     album: AlbumDisc(widget.parent, tracks: childrenOfThisDisc),
                   ),
-                  label: context.l10n.moreActionsOnAlbumDisc,
+                  onDismiss: (followUpAction) => onConfirmPlayableDismiss(
+                    followUpAction: followUpAction,
+                    item: AlbumDisc(widget.parent, tracks: childrenOfThisDisc),
+                  ),
+                  sectionContentSliver: TracksSliverList(
+                    childrenForList: childrenOfThisDisc,
+                    childrenForQueue: queueChildren,
+                    parent: widget.parent,
+                    onRemoveFromList: onDelete,
+                    adaptiveAdditionalInfoSortBy: (parentIsPlaylist) ? sortSetting.sortBy : null,
+                    forceAlbumArtists: (parentIsPlaylist && sortSetting.sortBy == SortBy.albumArtist),
+                  ),
                 ),
-              ],
-              onTap: () => showModalAlbumMenu(
-                context: context,
-                album: AlbumDisc(widget.parent, tracks: childrenOfThisDisc),
-              ),
-              onDismiss: (followUpAction) => onConfirmPlayableDismiss(
-                followUpAction: followUpAction,
-                item: AlbumDisc(widget.parent, tracks: childrenOfThisDisc),
-              ),
-              sectionContentSliver: TracksSliverList(
-                childrenForList: childrenOfThisDisc,
+                SliverToBoxAdapter(child: SizedBox(height: 16.0)),
+              ]
+            else if (!isLoading && searchActive && displayChildren.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16.0, horizontal: 32.0),
+                    child: Text(
+                      context.l10n.emptyFilteredListTitle,
+                      style: Theme.of(context).textTheme.bodyLarge,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              )
+            else if (!isLoading)
+              TracksSliverList(
+                childrenForList: displayChildren,
                 childrenForQueue: queueChildren,
                 parent: widget.parent,
                 onRemoveFromList: onDelete,
                 adaptiveAdditionalInfoSortBy: (parentIsPlaylist) ? sortSetting.sortBy : null,
                 forceAlbumArtists: (parentIsPlaylist && sortSetting.sortBy == SortBy.albumArtist),
-              ),
-            ),
-            SliverToBoxAdapter(child: SizedBox(height: 16.0)),
-          ]
-        else if (!isLoading && searchActive && displayChildren.isEmpty)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16.0, horizontal: 32.0),
-                child: Text(
-                  context.l10n.emptyFilteredListTitle,
-                  style: Theme.of(context).textTheme.bodyLarge,
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ),
-          )
-        else if (!isLoading)
-          TracksSliverList(
-            childrenForList: displayChildren,
-            childrenForQueue: queueChildren,
-            parent: widget.parent,
-            onRemoveFromList: onDelete,
-            adaptiveAdditionalInfoSortBy: (parentIsPlaylist) ? sortSetting.sortBy : null,
-            forceAlbumArtists: (parentIsPlaylist && sortSetting.sortBy == SortBy.albumArtist),
-          )
-        else
-          SliverFillRemaining(child: Center(child: CircularProgressIndicator.adaptive())),
-      ],
+              )
+            else
+              SliverFillRemaining(child: Center(child: CircularProgressIndicator.adaptive())),
+          ],
+        ),
       ),
     );
   }
