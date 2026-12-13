@@ -2,43 +2,39 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 
-const double kBumpRestWidth = 3.0;
-const double kBumpMaxWidth = 34.0;
-const double kBumpMaxHeight = 96.0;
+const double kBumpRestWidth = 2.5;
+const double kBumpMaxWidth = 22.0;
+const double kBumpMaxHeight = 110.0;
 
-/// Shape of the scroll bar: a thin line at the right edge of [size] that
-/// widens to the left into a rounded bump as [progress] goes from 0 to 1.
-RRect bumpRRect(Size size, double progress) {
-  final width = lerpDouble(kBumpRestWidth, size.width, progress)!;
-  final radius = (width < size.height ? width : size.height) / 2;
-  const edge = Radius.circular(kBumpRestWidth / 2);
-  return RRect.fromLTRBAndCorners(
-    size.width - width,
-    0,
-    size.width,
-    size.height,
-    topLeft: Radius.circular(radius),
-    bottomLeft: Radius.circular(radius),
-    topRight: edge,
-    bottomRight: edge,
-  );
+/// A thin line at the right edge that swells to the left into a rounded bump.
+/// The bump eases into the line at the top and bottom, so it tapers on both sides.
+Path bumpPath(Size size, double progress) {
+  final w = size.width;
+  final h = size.height;
+  final bw = lerpDouble(kBumpRestWidth, w, progress)!;
+  final nose = w - bw;
+  final left = w - kBumpRestWidth;
+  return Path()
+    ..moveTo(left, 0)
+    ..cubicTo(left, h * 0.22, nose, h * 0.28, nose, h * 0.5)
+    ..cubicTo(nose, h * 0.72, left, h * 0.78, left, h)
+    ..lineTo(w, h)
+    ..lineTo(w, 0)
+    ..close();
 }
 
-/// Clips a backdrop blur to the bump shape.
 class BumpClipper extends CustomClipper<Path> {
   const BumpClipper(this.progress);
 
   final double progress;
 
   @override
-  Path getClip(Size size) => Path()..addRRect(bumpRRect(size, progress));
+  Path getClip(Size size) => bumpPath(size, progress);
 
   @override
   bool shouldReclip(BumpClipper oldClipper) => oldClipper.progress != progress;
 }
 
-/// Paints the line / frosted bump: a translucent tint, a soft highlight and a
-/// thin rim. The blur itself is done by a BackdropFilter behind this painter.
 class ScrollbarBumpPainter extends CustomPainter {
   const ScrollbarBumpPainter({
     required this.progress,
@@ -54,13 +50,13 @@ class ScrollbarBumpPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rrect = bumpRRect(size, progress);
-    canvas.drawRRect(rrect, Paint()..color = Color.lerp(restColor, glassColor, progress)!);
+    final path = bumpPath(size, progress);
+    canvas.drawPath(path, Paint()..color = Color.lerp(restColor, glassColor, progress)!);
 
     if (progress <= 0) return;
 
-    canvas.drawRRect(
-      rrect,
+    canvas.drawPath(
+      path,
       Paint()
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
@@ -69,11 +65,11 @@ class ScrollbarBumpPainter extends CustomPainter {
             Colors.white.withValues(alpha: 0.28 * progress),
             Colors.white.withValues(alpha: 0.04 * progress),
           ],
-        ).createShader(rrect.outerRect),
+        ).createShader(path.getBounds()),
     );
 
-    canvas.drawRRect(
-      rrect.deflate(0.5),
+    canvas.drawPath(
+      path,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1
