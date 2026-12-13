@@ -64,7 +64,10 @@ class HomeWidgetService {
     Rx.combineLatest2<MediaItem?, PlaybackState, _WidgetSnapshot>(handler.mediaItem, handler.playbackState, _snapshotOf)
         .distinct()
         .debounceTime(const Duration(milliseconds: 250))
-        .listen((snapshot) => unawaited(_push(snapshot)), onError: (Object e) => _log.warning('Widget stream error: $e'));
+        .listen(
+          (snapshot) => unawaited(_push(snapshot)),
+          onError: (Object e) => _log.warning('Widget stream error: $e'),
+        );
 
     _listenForLinks();
 
@@ -195,7 +198,10 @@ class HomeWidgetService {
 
   static void _listenForLinks() {
     final links = AppLinks();
-    links.uriLinkStream.listen((uri) => unawaited(_handleLink(uri)), onError: (Object e) => _log.warning('Link stream error: $e'));
+    links.uriLinkStream.listen(
+      (uri) => unawaited(_handleLink(uri)),
+      onError: (Object e) => _log.warning('Link stream error: $e'),
+    );
     unawaited(
       Future<void>(() async {
         try {
@@ -221,13 +227,18 @@ class HomeWidgetService {
     try {
       final queueService = GetIt.instance<QueueService>();
       await queueService.initialQueueLoaded;
-      final item = await GetIt.instance<ProviderContainer>().read(itemByIdProvider(BaseItemId(uri.pathSegments[1])).future);
+      final item = await GetIt.instance<ProviderContainer>().read(
+        itemByIdProvider(BaseItemId(uri.pathSegments[1])).future,
+      );
       if (item == null) {
         _log.warning('Widget tile item ${uri.pathSegments[1]} could not be loaded');
         return;
       }
       await queueService.startPlayback(
-        items: await loadChildTracksFromBaseItem(item: item, sortConfig: SortAndFilterConfiguration.defaultForItem(item)),
+        items: await loadChildTracksFromBaseItem(
+          item: item,
+          sortConfig: SortAndFilterConfiguration.defaultForItem(item),
+        ),
         source: QueueItemSource.fromBaseItem(item),
         order: FinampPlaybackOrder.linear,
       );

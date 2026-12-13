@@ -145,8 +145,7 @@ class AppUpdateService {
     return s.trim();
   }
 
-  static List<int> _parts(String v) =>
-      RegExp(r'\d+').allMatches(v).map((m) => int.parse(m.group(0)!)).take(3).toList();
+  static List<int> _parts(String v) => RegExp(r'\d+').allMatches(v).map((m) => int.parse(m.group(0)!)).take(3).toList();
 
   static bool _isNewer(String remote, String local) {
     final a = _parts(remote);
@@ -371,10 +370,8 @@ class _UpdateBannerState extends State<UpdateBanner> with WidgetsBindingObserver
                               ),
                               ValueListenableBuilder<double>(
                                 valueListenable: _service.progress,
-                                builder: (context, _, _) => Text(
-                                  _subtitle(status),
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
+                                builder: (context, _, _) =>
+                                    Text(_subtitle(status), style: Theme.of(context).textTheme.bodySmall),
                               ),
                             ],
                           ),
