@@ -163,7 +163,7 @@ class _DragScrollbarScrollviewState extends State<DragScrollbarScrollview> with 
         _logoAsset,
         width: 14,
         height: 14,
-        color: mono.withValues(alpha: 0.9),
+        color: scheme.onSurface.withValues(alpha: 0.9),
         colorBlendMode: BlendMode.srcIn,
         filterQuality: FilterQuality.high,
       ),
