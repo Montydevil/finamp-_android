@@ -10,6 +10,7 @@ import android.provider.Settings
 import android.system.ErrnoException
 import android.system.Os
 import android.util.Log
+import android.view.KeyEvent
 import androidx.annotation.WorkerThread
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
@@ -65,6 +66,33 @@ class MainActivity : AudioServiceActivity() {
         ) {
             intent.data = "finamp://play/surprisemix".toUri()
         }
+    }
+
+    /**
+     * Returns the selected route when it is a remote route with adjustable volume
+     * (for example a Cast device), or null when the phone itself is the output.
+     */
+    private fun remoteVolumeRoute(): MediaRouter.RouteInfo? {
+        if (!::mediaRouter.isInitialized) return null
+        val route = mediaRouter.selectedRoute
+        if (route.isDefault || route.isDeviceSpeaker || route.isBluetooth) return null
+        if (route.volumeHandling != MediaRouter.RouteInfo.PLAYBACK_VOLUME_VARIABLE) return null
+        if (route.volumeMax <= 0) return null
+        return route
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val keyCode = event.keyCode
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            val route = remoteVolumeRoute()
+            if (route != null) {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    route.requestUpdateVolume(if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) 1 else -1)
+                }
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -223,6 +251,23 @@ class MainActivity : AudioServiceActivity() {
                             // "controlFilters" to route.controlFilters,
                         )
                     })
+                }
+                "getRouteVolume" -> {
+                    val route = remoteVolumeRoute()
+                    if (route == null) {
+                        result.success(null)
+                    } else {
+                        result.success(route.volume.toDouble() / route.volumeMax.toDouble())
+                    }
+                }
+                "setRouteVolume" -> {
+                    val route = remoteVolumeRoute()
+                    val volume = call.argument<Double>("volume")
+                    if (route != null && volume != null) {
+                        val target = Math.round(volume * route.volumeMax).toInt().coerceIn(0, route.volumeMax)
+                        route.requestSetVolume(target)
+                    }
+                    result.success(null)
                 }
                 "setOutputToDeviceSpeaker" -> {
                     val routes = mediaRouter.routes
