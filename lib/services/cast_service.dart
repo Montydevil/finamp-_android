@@ -6,6 +6,7 @@ import 'package:finamp/components/global_snackbar.dart';
 import 'package:finamp/models/jellyfin_models.dart';
 import 'package:finamp/services/cast_stream_url.dart';
 import 'package:finamp/services/finamp_settings_helper.dart';
+import 'package:finamp/services/finamp_user_helper.dart';
 import 'package:finamp/services/music_player_background_task.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_chrome_cast/flutter_chrome_cast.dart';
@@ -126,6 +127,27 @@ class CastService {
     }
   }
 
+  // Album art URL the Cast device can fetch: prefer the item's own http(s)
+  // artwork, otherwise build the Jellyfin primary image URL. The API key is
+  // added because the speaker cannot send the app's auth header.
+  Uri? _artUrl(MediaItem item, String id) {
+    final user = GetIt.instance<FinampUserHelper>().currentUser;
+    if (user == null) return null;
+    var art = item.artUri;
+    if (art == null || !art.scheme.startsWith('http')) {
+      final base = user.baseURL.toString().replaceAll(RegExp(r'/+$'), '');
+      art = Uri.parse(
+        '$base/Items/$id/Images/Primary?maxHeight=640&maxWidth=640',
+      );
+    }
+    if (!art.queryParameters.containsKey('api_key')) {
+      art = art.replace(
+        queryParameters: {...art.queryParameters, 'api_key': user.accessToken},
+      );
+    }
+    return art;
+  }
+
   Future<void> _loadItem(MediaItem item, Duration position, bool autoPlay) async {
     final dto = BaseItemDto.fromJson(
       item.extras!['itemJson'] as Map<String, dynamic>,
@@ -135,7 +157,14 @@ class CastService {
     final safeUrl = url.replace(
       queryParameters: {...url.queryParameters, 'api_key': '***'},
     );
-    _log.info('Loading media $id from $safeUrl (autoPlay=$autoPlay)');
+    final art = _artUrl(item, id);
+    final details = [
+      if (item.artist != null && item.artist!.isNotEmpty) item.artist!,
+      if (item.album != null && item.album!.isNotEmpty) item.album!,
+    ].join(' - ');
+    _log.info(
+      'Loading media $id from $safeUrl (autoPlay=$autoPlay), title=${item.title}, art=${art != null}',
+    );
     _lastLocalCommand = DateTime.now();
     await GoogleCastRemoteMediaClient.instance.loadMedia(
       GoogleCastMediaInformationIOS(
@@ -143,6 +172,13 @@ class CastService {
         streamType: CastMediaStreamType.buffered,
         contentUrl: url,
         contentType: 'audio/mpeg',
+        metadata: GoogleCastGenericMediaMetadata(
+          title: item.title,
+          subtitle: details.isEmpty ? null : details,
+          images: art == null
+              ? null
+              : [GoogleCastImage(url: art, height: 640, width: 640)],
+        ),
       ),
       autoPlay: autoPlay,
       playPosition: position,
