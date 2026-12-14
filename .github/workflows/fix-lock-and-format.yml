@@ -1,3 +1,4 @@
+# Refreshes pubspec.lock and formats lib/ on the widget branch.
 name: Fix lockfile and formatting
 
 on:
