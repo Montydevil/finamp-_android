@@ -37,123 +37,134 @@ Future<void> showOutputMenu({required BuildContext context, bool usePlayerTheme 
 
   FeedbackHelper.feedback(FeedbackType.selection);
 
-  await showThemedBottomSheet<void>(
-    context: context,
-    item: queueService.getCurrentTrack()?.baseItem,
-    routeName: outputMenuRouteName,
-    minDraggableHeight: 0.2,
-    buildSlivers: (context) {
-      final menuEntries = [
-        // SongInfo.condensed(
-        //   item: item,
-        //   useThemeImage: usePlayerTheme,
-        // ),
-        Consumer(
-          builder: (context, ref, child) {
-            // While AirPlay is the active output route, audio is rendered by the
-            // receiver and the per-app volume has no audible effect, so pin the
-            // slider to 100% and disable it. Other platforms and output modes
-            // (e.g. Bluetooth) keep the normal per-app volume control.
-            final volumeControlDisabled = ref.watch(airPlayActiveProvider).valueOrNull ?? false;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ValueListenableBuilder<bool>(
-                  valueListenable: CastService.instance.isCasting,
-                  builder: (context, casting, _) {
-                    if (casting) {
+  CastVolume.instance.startPolling();
+  try {
+    await showThemedBottomSheet<void>(
+      context: context,
+      item: queueService.getCurrentTrack()?.baseItem,
+      routeName: outputMenuRouteName,
+      minDraggableHeight: 0.2,
+      buildSlivers: (context) {
+        final menuEntries = [
+          // SongInfo.condensed(
+          //   item: item,
+          //   useThemeImage: usePlayerTheme,
+          // ),
+          Consumer(
+            builder: (context, ref, child) {
+              // While AirPlay is the active output route, audio is rendered by the
+              // receiver and the per-app volume has no audible effect, so pin the
+              // slider to 100% and disable it. Other platforms and output modes
+              // (e.g. Bluetooth) keep the normal per-app volume control.
+              final volumeControlDisabled = ref.watch(airPlayActiveProvider).valueOrNull ?? false;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ValueListenableBuilder<bool>(
+                    valueListenable: CastService.instance.isCasting,
+                    builder: (context, casting, _) {
+                      if (casting) {
+                        return ValueListenableBuilder<double>(
+                          valueListenable: CastVolume.instance.volume,
+                          builder: (context, castVolume, _) {
+                            return VolumeSlider(
+                              initialValue: castVolume,
+                              enabled: true,
+                              onChange: CastVolume.instance.set,
+                              forceLoading: true,
+                            );
+                          },
+                        );
+                      }
                       return VolumeSlider(
-                        initialValue: CastVolume.instance.volume.value,
-                        enabled: true,
-                        onChange: CastVolume.instance.set,
+                        initialValue: volumeControlDisabled
+                            ? 1.0
+                            : (ref.watch(finampSettingsProvider.currentVolume) * 100).floor() / 100.0,
+                        enabled: !volumeControlDisabled,
+                        onChange: (double currentValue) async {
+                          final audioHandler = GetIt.instance<MusicPlayerBackgroundTask>();
+                          audioHandler.setVolume(currentValue);
+                        },
+                        forceLoading: true,
                       );
-                    }
-                    return VolumeSlider(
-                      initialValue: volumeControlDisabled
-                          ? 1.0
-                          : (ref.watch(finampSettingsProvider.currentVolume) * 100).floor() / 100.0,
-                      enabled: !volumeControlDisabled,
-                      onChange: (double currentValue) async {
-                        final audioHandler = GetIt.instance<MusicPlayerBackgroundTask>();
-                        audioHandler.setVolume(currentValue);
-                      },
-                      forceLoading: true,
-                    );
-                  },
-                ),
-                if (volumeControlDisabled)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
-                    child: Text(
-                      AppLocalizations.of(context)!.volumeControlDisabledCastingHint,
-                      style: Theme.of(context).textTheme.bodySmall,
-                      textAlign: TextAlign.center,
-                    ),
+                    },
                   ),
-              ],
-            );
-          },
-        ),
-        Consumer(
-          builder: (context, ref, child) {
-            final volumeControlDisabled = ref.watch(airPlayActiveProvider).valueOrNull ?? false;
-            return isDesktop && !volumeControlDisabled
-                ? Center(
-                    child: Text(
-                      AppLocalizations.of(context)!.volumeControlHint(
-                        "${GlobalShortcuts.getDisplay(VolumeUpIntent)} / "
-                        "${GlobalShortcuts.getDisplay(VolumeDownIntent)}",
+                  if (volumeControlDisabled)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
+                      child: Text(
+                        AppLocalizations.of(context)!.volumeControlDisabledCastingHint,
+                        style: Theme.of(context).textTheme.bodySmall,
+                        textAlign: TextAlign.center,
                       ),
-                      style: Theme.of(context).textTheme.bodySmall,
-                      textAlign: TextAlign.center,
                     ),
-                  )
-                : SizedBox.shrink();
-          },
-        ),
-        const SizedBox(height: 10),
-      ];
+                ],
+              );
+            },
+          ),
+          Consumer(
+            builder: (context, ref, child) {
+              final volumeControlDisabled = ref.watch(airPlayActiveProvider).valueOrNull ?? false;
+              return isDesktop && !volumeControlDisabled
+                  ? Center(
+                      child: Text(
+                        AppLocalizations.of(context)!.volumeControlHint(
+                          "${GlobalShortcuts.getDisplay(VolumeUpIntent)} / "
+                          "${GlobalShortcuts.getDisplay(VolumeDownIntent)}",
+                        ),
+                        style: Theme.of(context).textTheme.bodySmall,
+                        textAlign: TextAlign.center,
+                      ),
+                    )
+                  : SizedBox.shrink();
+            },
+          ),
+          const SizedBox(height: 10),
+        ];
 
-      var menu = [
-        SliverStickyHeader(
-          header: const OutputMenuHeader(),
-          sliver: SliverToBoxAdapter(child: SizedBox.shrink()),
-        ),
-        SliverStickyHeader(
-          header: Padding(
-            padding: const EdgeInsets.only(top: 10.0, bottom: 8.0, left: 16.0, right: 16.0),
-            child: Text(
-              AppLocalizations.of(context)!.outputMenuVolumeSectionTitle,
-              // AppLocalizations.of(context)!.outputMenuVolumeSectionTitle,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+        var menu = [
+          SliverStickyHeader(
+            header: const OutputMenuHeader(),
+            sliver: SliverToBoxAdapter(child: SizedBox.shrink()),
           ),
-          sliver: MenuMask(
-            height: OutputMenuHeader.defaultHeight,
-            child: SliverList(delegate: SliverChildListDelegate.fixed(menuEntries)),
-          ),
-        ),
-        if (Platform.isAndroid)
           SliverStickyHeader(
             header: Padding(
               padding: const EdgeInsets.only(top: 10.0, bottom: 8.0, left: 16.0, right: 16.0),
               child: Text(
-                AppLocalizations.of(context)!.outputMenuDevicesSectionTitle,
-                // AppLocalizations.of(context)!.outputMenuDevicesSectionTitle,
+                AppLocalizations.of(context)!.outputMenuVolumeSectionTitle,
+                // AppLocalizations.of(context)!.outputMenuVolumeSectionTitle,
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
             sliver: MenuMask(
               height: OutputMenuHeader.defaultHeight,
-              child: OutputTargetList(), // Pass the outputRoutes
+              child: SliverList(delegate: SliverChildListDelegate.fixed(menuEntries)),
             ),
           ),
-      ];
-      // TODO better estimate, how to deal with lag getting playlists?
-      var stackHeight = MediaQuery.heightOf(context) * (Platform.isAndroid ? 0.65 : 0.4);
-      return (stackHeight, menu);
-    },
-  );
+          if (Platform.isAndroid)
+            SliverStickyHeader(
+              header: Padding(
+                padding: const EdgeInsets.only(top: 10.0, bottom: 8.0, left: 16.0, right: 16.0),
+                child: Text(
+                  AppLocalizations.of(context)!.outputMenuDevicesSectionTitle,
+                  // AppLocalizations.of(context)!.outputMenuDevicesSectionTitle,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              sliver: MenuMask(
+                height: OutputMenuHeader.defaultHeight,
+                child: OutputTargetList(), // Pass the outputRoutes
+              ),
+            ),
+        ];
+        // TODO better estimate, how to deal with lag getting playlists?
+        var stackHeight = MediaQuery.heightOf(context) * (Platform.isAndroid ? 0.65 : 0.4);
+        return (stackHeight, menu);
+      },
+    );
+  } finally {
+    CastVolume.instance.stopPolling();
+  }
 }
 
 class OutputMenuHeader extends ConsumerWidget {

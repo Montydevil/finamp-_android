@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
@@ -9,6 +11,25 @@ class CastVolume {
   static const _channel = MethodChannel('com.unicornsonlsd.finamp/output_switcher');
 
   final volume = ValueNotifier<double>(0.5);
+
+  Timer? _pollTimer;
+  DateTime _lastSet = DateTime.fromMillisecondsSinceEpoch(0);
+
+  // Keeps the value in sync with the Cast device while the output menu is
+  // open, e.g. when the phone's volume keys are used. Skipped briefly after the
+  // slider itself changed the volume so the thumb does not jump back.
+  void startPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(const Duration(milliseconds: 400), (_) {
+      if (DateTime.now().difference(_lastSet) < const Duration(milliseconds: 1500)) return;
+      refresh();
+    });
+  }
+
+  void stopPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+  }
 
   Future<void> refresh() async {
     try {
@@ -22,6 +43,7 @@ class CastVolume {
   }
 
   Future<void> set(double value) async {
+    _lastSet = DateTime.now();
     volume.value = value;
     try {
       await _channel.invokeMethod<void>('setRouteVolume', {'volume': value});
