@@ -10,6 +10,8 @@ import 'package:finamp/components/themed_bottom_sheet.dart';
 import 'package:finamp/components/toggleable_list_tile.dart';
 import 'package:finamp/l10n/app_localizations.dart';
 import 'package:finamp/models/finamp_models.dart';
+import 'package:finamp/services/cast_service.dart';
+import 'package:finamp/services/cast_volume.dart';
 import 'package:finamp/services/feedback_helper.dart';
 import 'package:finamp/services/finamp_settings_helper.dart';
 import 'package:finamp/services/music_player_background_task.dart';
@@ -28,6 +30,9 @@ const outputMenuRouteName = "/output-menu";
 
 Future<void> showOutputMenu({required BuildContext context, bool usePlayerTheme = true}) async {
   final queueService = GetIt.instance<QueueService>();
+
+  CastService.instance.init();
+  CastVolume.instance.refresh();
 
   FeedbackHelper.feedback(FeedbackType.selection);
 
@@ -52,16 +57,28 @@ Future<void> showOutputMenu({required BuildContext context, bool usePlayerTheme 
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                VolumeSlider(
-                  initialValue: volumeControlDisabled
-                      ? 1.0
-                      : (ref.watch(finampSettingsProvider.currentVolume) * 100).floor() / 100.0,
-                  enabled: !volumeControlDisabled,
-                  onChange: (double currentValue) async {
-                    final audioHandler = GetIt.instance<MusicPlayerBackgroundTask>();
-                    audioHandler.setVolume(currentValue);
+                ValueListenableBuilder<bool>(
+                  valueListenable: CastService.instance.isCasting,
+                  builder: (context, casting, _) {
+                    if (casting) {
+                      return VolumeSlider(
+                        initialValue: CastVolume.instance.volume.value,
+                        enabled: true,
+                        onChange: CastVolume.instance.set,
+                      );
+                    }
+                    return VolumeSlider(
+                      initialValue: volumeControlDisabled
+                          ? 1.0
+                          : (ref.watch(finampSettingsProvider.currentVolume) * 100).floor() / 100.0,
+                      enabled: !volumeControlDisabled,
+                      onChange: (double currentValue) async {
+                        final audioHandler = GetIt.instance<MusicPlayerBackgroundTask>();
+                        audioHandler.setVolume(currentValue);
+                      },
+                      forceLoading: true,
+                    );
                   },
-                  forceLoading: true,
                 ),
                 if (volumeControlDisabled)
                   Padding(
