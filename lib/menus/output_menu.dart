@@ -285,18 +285,41 @@ class _OutputTargetListState extends State<OutputTargetList> {
   Widget openOsOutputOptionsButton(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(top: 16.0),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          CTAMedium(
-            text: AppLocalizations.of(context)!.outputMenuOpenConnectionSettingsButtonTitle,
-            icon: TablerIcons.cast,
-            //accentColor: Theme.of(context).colorScheme.primary,
-            onPressed: () async {
-              final audioHandler = GetIt.instance<MusicPlayerBackgroundTask>();
-              // await audioHandler.showOutputSwitcherDialog();
-              await audioHandler.openBluetoothSettings();
+          ValueListenableBuilder<bool>(
+            valueListenable: CastService.instance.isCasting,
+            builder: (context, casting, _) {
+              if (!casting) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12.0),
+                child: CTAMedium(
+                  text: 'Disconnect',
+                  icon: TablerIcons.x,
+                  onPressed: () async {
+                    await CastService.instance.disconnect();
+                    await audioHandler.setOutputToDeviceSpeaker();
+                    if (mounted) setState(() {});
+                  },
+                ),
+              );
             },
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CTAMedium(
+                text: AppLocalizations.of(context)!.outputMenuOpenConnectionSettingsButtonTitle,
+                icon: TablerIcons.cast,
+                //accentColor: Theme.of(context).colorScheme.primary,
+                onPressed: () async {
+                  final audioHandler = GetIt.instance<MusicPlayerBackgroundTask>();
+                  // await audioHandler.showOutputSwitcherDialog();
+                  await audioHandler.openBluetoothSettings();
+                },
+              ),
+            ],
           ),
         ],
       ),
@@ -313,39 +336,54 @@ class OutputSelectorTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final selected = routeInfo.isSelected;
-    return ToggleableListTile(
-      isLoading: isLoading,
-      title: routeInfo.name,
-      titleStyle: selected ? TextStyle(fontWeight: FontWeight.w700, color: colorScheme.primary) : null,
-      subtitle: (routeInfo.isDeviceSpeaker
-          ? AppLocalizations.of(context)!.deviceType("speaker")
-          : switch (routeInfo.deviceType) {
-              1 => AppLocalizations.of(context)!.deviceType("tv"),
-              3 => AppLocalizations.of(context)!.deviceType("bluetooth"),
-              _ => AppLocalizations.of(context)!.deviceType("unknown"),
-            }),
-      // subtitle: AppLocalizations.of(context)!.songCount(childCount ?? 0),
-      leading: Container(
-        padding: const EdgeInsets.all(16.0),
-        color: selected ? colorScheme.primary : colorScheme.primary.withValues(alpha: 0.3),
-        child: Icon(switch (routeInfo.deviceType) {
-          1 => TablerIcons.device_tv,
-          3 => TablerIcons.bluetooth,
-          _ => TablerIcons.volume,
-        }, color: selected ? colorScheme.onPrimary : null),
-      ),
-      icon: routeInfo.isSelected ? TablerIcons.device_speaker_filled : TablerIcons.device_speaker,
-      state: routeInfo.isSelected,
-      onToggle: (bool currentState) async {
-        final audioHandler = GetIt.instance<MusicPlayerBackgroundTask>();
-        onSelect?.call(loading: true, value: currentState);
-        await audioHandler.setOutputToRoute(routeInfo);
-        onSelect?.call(loading: false, value: true);
+    final cast = CastService.instance;
+    return ListenableBuilder(
+      listenable: Listenable.merge([cast.isCasting, cast.castRouteName]),
+      builder: (context, _) {
+        final colorScheme = Theme.of(context).colorScheme;
+        // While casting, the chosen Cast device is the active output and the
+        // phone is not, whatever Android reports for the route.
+        final castName = cast.castRouteName.value;
+        final selected = cast.isCasting.value && castName != null ? routeInfo.name == castName : routeInfo.isSelected;
+        return ToggleableListTile(
+          isLoading: isLoading,
+          title: routeInfo.name,
+          titleStyle: selected ? TextStyle(fontWeight: FontWeight.w700, color: colorScheme.primary) : null,
+          subtitle: (routeInfo.isDeviceSpeaker
+              ? AppLocalizations.of(context)!.deviceType("speaker")
+              : switch (routeInfo.deviceType) {
+                  1 => AppLocalizations.of(context)!.deviceType("tv"),
+                  3 => AppLocalizations.of(context)!.deviceType("bluetooth"),
+                  _ => AppLocalizations.of(context)!.deviceType("unknown"),
+                }),
+          // subtitle: AppLocalizations.of(context)!.songCount(childCount ?? 0),
+          leading: Container(
+            padding: const EdgeInsets.all(16.0),
+            color: selected ? colorScheme.primary : colorScheme.primary.withValues(alpha: 0.3),
+            child: Icon(switch (routeInfo.deviceType) {
+              1 => TablerIcons.device_tv,
+              3 => TablerIcons.bluetooth,
+              _ => TablerIcons.volume,
+            }, color: selected ? colorScheme.onPrimary : null),
+          ),
+          icon: selected ? TablerIcons.device_speaker_filled : TablerIcons.device_speaker,
+          state: selected,
+          onToggle: (bool currentState) async {
+            final audioHandler = GetIt.instance<MusicPlayerBackgroundTask>();
+            onSelect?.call(loading: true, value: currentState);
+            // Choosing the phone or a Bluetooth device ends the Cast session so
+            // audio comes back to this device.
+            if (cast.isCasting.value && (routeInfo.isDeviceSpeaker || routeInfo.deviceType == 3)) {
+              await cast.disconnect();
+            }
+            cast.castRouteName.value = routeInfo.isDeviceSpeaker ? null : routeInfo.name;
+            await audioHandler.setOutputToRoute(routeInfo);
+            onSelect?.call(loading: false, value: true);
+          },
+          confirmationFeedback: false,
+          enabled: true,
+        );
       },
-      confirmationFeedback: false,
-      enabled: true,
     );
   }
 }

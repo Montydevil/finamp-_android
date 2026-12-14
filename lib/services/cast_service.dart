@@ -19,6 +19,8 @@ class CastService {
   static final _log = Logger('CastService');
 
   final isCasting = ValueNotifier<bool>(false);
+  // Name of the output the user picked in the output menu (null = this phone).
+  final castRouteName = ValueNotifier<String?>(null);
   bool _ready = false;
   bool _connecting = false;
   bool _loaded = false;
@@ -289,7 +291,12 @@ class CastService {
   Future<void> disconnect() async {
     _log.info('disconnect() called');
     _stopMirroring();
-    await GoogleCastSessionManager.instance.endSessionAndStopCasting();
+    castRouteName.value = null;
+    try {
+      await GoogleCastSessionManager.instance.endSessionAndStopCasting();
+    } catch (e, st) {
+      _log.severe('Ending cast session failed', e, st);
+    }
     isCasting.value = false;
   }
 }
