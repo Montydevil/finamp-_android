@@ -32,7 +32,8 @@ Future<void> showOutputMenu({required BuildContext context, bool usePlayerTheme 
   final queueService = GetIt.instance<QueueService>();
 
   CastService.instance.init();
-  CastVolume.instance.refresh();
+  await CastVolume.instance.refresh();
+  if (!context.mounted) return;
 
   FeedbackHelper.feedback(FeedbackType.selection);
 
@@ -200,17 +201,7 @@ class OutputMenuHeader extends ConsumerWidget {
                 ),
               ),
             ),
-          if (Platform.isAndroid)
-            IconButton(
-              icon: Icon(TablerIcons.cast),
-              onPressed: () {
-                final audioHandler = GetIt.instance<MusicPlayerBackgroundTask>();
-                audioHandler.getRoutes();
-                // audioHandler.setOutputToDeviceSpeaker();
-                // audioHandler.setOutputToBluetoothDevice();
-                audioHandler.showOutputSwitcherDialog();
-              },
-            ),
+          if (Platform.isAndroid) SizedBox(width: 38),
           if (!Platform.isAndroid && !Platform.isIOS && !Platform.isMacOS) SizedBox(width: 32, height: 8),
         ],
       ),
