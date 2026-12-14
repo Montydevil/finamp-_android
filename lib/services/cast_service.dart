@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:finamp/components/global_snackbar.dart';
 import 'package:finamp/models/jellyfin_models.dart';
 import 'package:finamp/services/cast_stream_url.dart';
+import 'package:finamp/services/finamp_settings_helper.dart';
 import 'package:finamp/services/music_player_background_task.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_chrome_cast/flutter_chrome_cast.dart';
@@ -19,6 +21,18 @@ class CastService {
   bool _ready = false;
   bool _connecting = false;
   bool _loaded = false;
+
+  StreamSubscription<MediaItem?>? _itemSub;
+  StreamSubscription<PlaybackState>? _stateSub;
+  StreamSubscription<dynamic>? _remoteSub;
+  PlaybackState? _prevState;
+  String? _castItemId;
+  bool? _lastPlaying;
+  double? _savedVolume;
+  DateTime _lastLocalCommand = DateTime.fromMillisecondsSinceEpoch(0);
+
+  MusicPlayerBackgroundTask get _handler =>
+      GetIt.instance<MusicPlayerBackgroundTask>();
 
   void init() {
     _log.info('init() called, ready=$_ready, android=${Platform.isAndroid}');
@@ -43,10 +57,9 @@ class CastService {
         isCasting.value = session != null;
         if (session == null) {
           _loaded = false;
+          _stopMirroring();
           return;
         }
-        // A session can also be started outside connect(), for example from the
-        // system output picker. Hand playback over in that case too.
         if (!_connecting && !_loaded && state == GoogleCastConnectState.connected) {
           _log.info('Session started outside connect(), loading current media');
           unawaited(_loadCurrent());
@@ -95,7 +108,7 @@ class CastService {
   Future<void> _loadCurrent() async {
     _loaded = true;
     try {
-      final handler = GetIt.instance<MusicPlayerBackgroundTask>();
+      final handler = _handler;
       final item = handler.mediaItem.value;
       final position = handler.playbackState.value.position;
       _log.info('Current item: ${item?.title}, position: $position');
@@ -104,33 +117,133 @@ class CastService {
         _loaded = false;
         return;
       }
-      final dto = BaseItemDto.fromJson(
-        item.extras!['itemJson'] as Map<String, dynamic>,
-      );
-      final id = dto.id.raw;
-      final url = CastStreamUrl.forTrack(id);
-      final safeUrl = url.replace(
-        queryParameters: {...url.queryParameters, 'api_key': '***'},
-      );
-      _log.info('Loading media $id from $safeUrl');
-      await GoogleCastRemoteMediaClient.instance.loadMedia(
-        GoogleCastMediaInformationIOS(
-          contentId: id,
-          streamType: CastMediaStreamType.buffered,
-          contentUrl: url,
-          contentType: 'audio/mpeg',
-        ),
-        autoPlay: true,
-        playPosition: position,
-        playbackRate: 1.0,
-      );
-      _log.info('loadMedia completed, pausing local playback');
-      await handler.pause();
+      await _loadItem(item, position, handler.playbackState.value.playing);
+      _startMirroring(item);
     } catch (e, st) {
       _loaded = false;
       _log.severe('Loading media on the cast device failed', e, st);
       GlobalSnackbar.error(e);
     }
+  }
+
+  Future<void> _loadItem(MediaItem item, Duration position, bool autoPlay) async {
+    final dto = BaseItemDto.fromJson(
+      item.extras!['itemJson'] as Map<String, dynamic>,
+    );
+    final id = dto.id.raw;
+    final url = CastStreamUrl.forTrack(id);
+    final safeUrl = url.replace(
+      queryParameters: {...url.queryParameters, 'api_key': '***'},
+    );
+    _log.info('Loading media $id from $safeUrl (autoPlay=$autoPlay)');
+    _lastLocalCommand = DateTime.now();
+    await GoogleCastRemoteMediaClient.instance.loadMedia(
+      GoogleCastMediaInformationIOS(
+        contentId: id,
+        streamType: CastMediaStreamType.buffered,
+        contentUrl: url,
+        contentType: 'audio/mpeg',
+      ),
+      autoPlay: autoPlay,
+      playPosition: position,
+      playbackRate: 1.0,
+    );
+    _log.info('loadMedia completed');
+  }
+
+  // The local player keeps running silently as the queue and clock, so the
+  // phone UI, notification and auto-advance keep working. Everything the user
+  // does to it is mirrored onto the Cast device.
+  void _startMirroring(MediaItem item) {
+    _stopMirroring(restoreVolume: false);
+    final handler = _handler;
+    _savedVolume ??= FinampSettingsHelper.finampSettings.currentVolume;
+    handler.setVolume(0.0);
+    _castItemId = item.id;
+    _prevState = handler.playbackState.value;
+    _lastPlaying = _prevState?.playing;
+    _log.info('Mirroring started, local volume muted');
+
+    _itemSub = handler.mediaItem.listen((next) {
+      if (next == null || next.id == _castItemId) return;
+      _castItemId = next.id;
+      _log.info('Track changed to ${next.title}, loading on cast device');
+      unawaited(
+        _loadItem(next, Duration.zero, handler.playbackState.value.playing)
+            .catchError((Object e, StackTrace st) {
+          _log.severe('Loading next track failed', e, st);
+          GlobalSnackbar.error(e);
+        }),
+      );
+    });
+
+    _stateSub = handler.playbackState.listen((state) {
+      final prev = _prevState;
+      _prevState = state;
+      if (state.playing != _lastPlaying) {
+        _lastPlaying = state.playing;
+        _lastLocalCommand = DateTime.now();
+        if (state.playing) {
+          playRemote();
+        } else {
+          pauseRemote();
+        }
+      }
+      if (prev != null && _castItemId == handler.mediaItem.value?.id) {
+        final elapsed = state.updateTime.difference(prev.updateTime);
+        final expected = prev.updatePosition +
+            (prev.playing ? elapsed * prev.speed : Duration.zero);
+        final jump = (state.updatePosition - expected).abs();
+        if (jump > const Duration(seconds: 2)) {
+          _log.info('Seek detected to ${state.updatePosition}');
+          _lastLocalCommand = DateTime.now();
+          GoogleCastRemoteMediaClient.instance.seek(
+            GoogleCastMediaSeekOption(position: state.updatePosition),
+          );
+        }
+      }
+    });
+
+    _remoteSub = GoogleCastRemoteMediaClient.instance.mediaStatusStream.listen((
+      status,
+    ) {
+      if (status == null) return;
+      if (DateTime.now().difference(_lastLocalCommand) <
+          const Duration(seconds: 3)) {
+        return;
+      }
+      final localPlaying = handler.playbackState.value.playing;
+      if (status.playerState == CastMediaPlayerState.paused && localPlaying) {
+        _log.info('Cast device paused, pausing local player');
+        _lastPlaying = false;
+        handler.pause();
+      } else if (status.playerState == CastMediaPlayerState.playing &&
+          !localPlaying) {
+        _log.info('Cast device resumed, resuming local player');
+        _lastPlaying = true;
+        handler.play();
+      }
+    });
+  }
+
+  void _stopMirroring({bool restoreVolume = true}) {
+    final wasMirroring = _itemSub != null;
+    _itemSub?.cancel();
+    _stateSub?.cancel();
+    _remoteSub?.cancel();
+    _itemSub = null;
+    _stateSub = null;
+    _remoteSub = null;
+    _castItemId = null;
+    if (restoreVolume && _savedVolume != null) {
+      try {
+        _handler.setVolume(_savedVolume!);
+      } catch (e) {
+        _log.warning('Restoring local volume failed: $e');
+      }
+      _savedVolume = null;
+    }
+    if (wasMirroring) _log.info('Mirroring stopped');
   }
 
   void playRemote() => GoogleCastRemoteMediaClient.instance.play();
@@ -139,6 +252,7 @@ class CastService {
 
   Future<void> disconnect() async {
     _log.info('disconnect() called');
+    _stopMirroring();
     await GoogleCastSessionManager.instance.endSessionAndStopCasting();
     isCasting.value = false;
   }
