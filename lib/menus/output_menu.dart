@@ -219,6 +219,22 @@ class OutputTargetList extends StatefulWidget {
 class _OutputTargetListState extends State<OutputTargetList> {
   final audioHandler = GetIt.instance<MusicPlayerBackgroundTask>();
   String? switchingToRoute;
+  Timer? _refreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    // Switching outputs takes a moment, so keep re-reading the routes while the menu is open.
+    _refreshTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -297,9 +313,12 @@ class OutputSelectorTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final selected = routeInfo.isSelected;
     return ToggleableListTile(
       isLoading: isLoading,
       title: routeInfo.name,
+      titleStyle: selected ? TextStyle(fontWeight: FontWeight.w700, color: colorScheme.primary) : null,
       subtitle: (routeInfo.isDeviceSpeaker
           ? AppLocalizations.of(context)!.deviceType("speaker")
           : switch (routeInfo.deviceType) {
@@ -310,12 +329,12 @@ class OutputSelectorTile extends StatelessWidget {
       // subtitle: AppLocalizations.of(context)!.songCount(childCount ?? 0),
       leading: Container(
         padding: const EdgeInsets.all(16.0),
-        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+        color: selected ? colorScheme.primary : colorScheme.primary.withValues(alpha: 0.3),
         child: Icon(switch (routeInfo.deviceType) {
           1 => TablerIcons.device_tv,
           3 => TablerIcons.bluetooth,
           _ => TablerIcons.volume,
-        }),
+        }, color: selected ? colorScheme.onPrimary : null),
       ),
       icon: routeInfo.isSelected ? TablerIcons.device_speaker_filled : TablerIcons.device_speaker,
       state: routeInfo.isSelected,
