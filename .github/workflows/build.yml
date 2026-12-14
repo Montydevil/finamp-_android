@@ -71,7 +71,18 @@ jobs:
     - run: flutter doctor
     - run: flutter pub get
 
-    - run: flutter build apk --debug --no-pub
+    - name: Build debug APK (retry on network errors)
+      run: |
+        for attempt in 1 2 3 4; do
+          if flutter build apk --debug --no-pub; then
+            exit 0
+          fi
+          echo "Build attempt $attempt failed"
+          if [ "$attempt" -lt 4 ]; then
+            sleep $((attempt * 60))
+          fi
+        done
+        exit 1
 
     - uses: actions/upload-artifact@v6
       with:
