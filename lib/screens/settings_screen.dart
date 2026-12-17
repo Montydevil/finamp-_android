@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:finamp/components/SettingsScreen/logout_list_tile.dart';
 import 'package:finamp/components/finamp_app_bar_back_button.dart';
 import 'package:finamp/components/finamp_icon.dart';
+import 'package:finamp/components/update_banner.dart';
 import 'package:finamp/l10n/app_localizations.dart';
 import 'package:finamp/menus/client_certificate_authentication_menu.dart';
 import 'package:finamp/menus/quick_connect_authorization_menu.dart';
@@ -42,6 +45,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   static const repoLink = "https://github.com/finamp-app/finamp";
   static const releaseNotesLink = "https://github.com/finamp-app/finamp/releases";
   static const translationsLink = "https://hosted.weblate.org/projects/finamp";
+
+  bool _checkingForUpdates = false;
+
+  Future<void> _checkForUpdates() async {
+    setState(() => _checkingForUpdates = true);
+    final result = await AppUpdateService.instance.check(manual: true);
+    if (!mounted) return;
+    setState(() => _checkingForUpdates = false);
+    final message = switch (result) {
+      UpdateCheckResult.available =>
+        'Update ${AppUpdateService.instance.info?.version ?? ''} is available. Open the home screen to install it.',
+      UpdateCheckResult.upToDate => "You're on the latest version.",
+      UpdateCheckResult.noApk => 'A newer release exists, but its APK is not uploaded yet. Try again in a few minutes.',
+      UpdateCheckResult.unsupported => 'Updates are only available in the GitHub release build.',
+      UpdateCheckResult.busy => 'An update check is already running.',
+      UpdateCheckResult.failed => 'Could not check for updates.',
+    };
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -211,6 +233,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             onTap: () => Navigator.of(context).pushNamed(LanguageSelectionScreen.routeName),
           ),
+          if (Platform.isAndroid)
+            ListTile(
+              leading: const Icon(Icons.system_update),
+              title: const Text('Check for updates'),
+              subtitle: Text(_checkingForUpdates ? 'Checking...' : 'Look for a newer Finamp Glass release'),
+              enabled: !_checkingForUpdates,
+              onTap: _checkForUpdates,
+            ),
           Divider(),
           ListTile(
             leading: Icon(TablerIcons.access_point),

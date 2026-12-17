@@ -146,6 +146,7 @@ dependencies:
   window_manager: ^0.5.1
   tray_manager: ^0.8.0
   url_launcher: ^6.3.1
+  open_filex: ^4.7.0
   wakelock_plus: ^1.2.10
   battery_plus: ^7.0.0
   focus_on_it: ^2.0.1
@@ -256,7 +257,7 @@ flutter:
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/assets-and-images/#resolution-aware.
 
-  # For details regarding adding assets from package dependencies, see
+  # For details regarding assets from package dependencies, see
   # https://flutter.dev/assets-and-images/#from-packages
 
   # To add custom fonts to your application, add a fonts section here,
