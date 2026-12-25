@@ -24,7 +24,7 @@ import '../../services/finamp_settings_helper.dart';
 import '../../services/jellyfin_api_helper.dart';
 import '../AlbumScreen/download_button.dart';
 import '../MusicScreen/sort_and_filter_row.dart';
-import '../padded_custom_scrollview.dart';
+import '../drag_scrollbar_scrollview.dart';
 
 class GenreScreenContent extends ConsumerStatefulWidget {
   const GenreScreenContent({super.key, required this.parent, this.library});
@@ -200,7 +200,7 @@ class _GenreScreenContentState extends ConsumerState<GenreScreenContent> {
     final countsBorderColor = Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.2);
     final countsBackgroundColor = Theme.of(context).colorScheme.surface;
 
-    return PaddedCustomScrollview(
+    return DragScrollbarScrollview(
       slivers: <Widget>[
         SliverAppBar(
           title: Text(widget.parent.name ?? AppLocalizations.of(context)!.unknownName),

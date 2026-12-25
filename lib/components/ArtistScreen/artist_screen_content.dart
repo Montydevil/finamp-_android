@@ -6,9 +6,9 @@ import 'package:finamp/components/MusicScreen/item_wrapper.dart';
 import 'package:finamp/components/MusicScreen/sort_and_filter_row.dart';
 import 'package:finamp/components/curated_item_filter_row.dart';
 import 'package:finamp/components/curated_item_sections.dart';
+import 'package:finamp/components/drag_scrollbar_scrollview.dart';
 import 'package:finamp/components/favorite_button.dart';
 import 'package:finamp/components/finamp_app_bar_back_button.dart';
-import 'package:finamp/components/padded_custom_scrollview.dart';
 import 'package:finamp/l10n/app_localizations.dart';
 import 'package:finamp/models/finamp_models.dart';
 import 'package:finamp/models/jellyfin_models.dart';
@@ -252,7 +252,7 @@ class _ArtistScreenContentState extends ConsumerState<ArtistScreenContent> {
 
     return RefreshIndicator(
       onRefresh: _refresh,
-      child: PaddedCustomScrollview(
+      child: DragScrollbarScrollview(
         slivers: <Widget>[
           SliverAppBar(
             title: Text(widget.parent.name ?? AppLocalizations.of(context)!.unknownName),

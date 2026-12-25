@@ -40,7 +40,9 @@ class MetadataProvider {
 
   MediaSourceInfo get mediaSourceInfo => playbackInfo.mediaSources!.first;
 
-  bool get hasLyrics => mediaSourceInfo.mediaStreams.any((e) => e.type == "Lyric");
+  /// True when the server flags a lyric stream, or when lyrics were fetched
+  /// directly from the server even though no stream was flagged.
+  bool get hasLyrics => lyrics != null || mediaSourceInfo.mediaStreams.any((e) => e.type == "Lyric");
 }
 
 final AutoDisposeFutureProviderFamily<MetadataProvider?, BaseItemDto> metadataProvider = FutureProvider.autoDispose
@@ -225,10 +227,14 @@ final AutoDisposeFutureProviderFamily<MetadataProvider?, BaseItemDto> metadataPr
         metadata.qualifiesForPlaybackSpeedControl = true;
       }
 
-      if (metadata.hasLyrics) {
+      final isOfflineMode = ref.watch(finampSettingsProvider.isOffline);
+      // Whether the server flagged a lyric stream for this track.
+      final streamHasLyrics = metadata.hasLyrics;
+
+      if (isOfflineMode) {
         //!!! only use offline metadata if the app is in offline mode
         // Finamp should always use the server metadata when online, if possible
-        if (ref.watch(finampSettingsProvider.isOffline)) {
+        if (streamHasLyrics) {
           DownloadedLyrics? downloadedLyrics;
           downloadedLyrics = await downloadsService.getLyricsDownload(baseItem: item);
           if (downloadedLyrics != null) {
@@ -237,16 +243,24 @@ final AutoDisposeFutureProviderFamily<MetadataProvider?, BaseItemDto> metadataPr
           } else {
             metadataProviderLogger.fine("No offline lyrics for '${item.name}'");
           }
-        } else {
-          metadataProviderLogger.fine("Fetching lyrics for '${item.name}' (${item.id})");
-          try {
-            final lyrics = await jellyfinApiHelper.getLyrics(itemId: item.id);
+        }
+      } else {
+        // Some servers do not report a lyric stream even though lyrics exist
+        // (other clients still show them), so always ask the server when online.
+        metadataProviderLogger.fine("Fetching lyrics for '${item.name}' (${item.id})");
+        try {
+          final lyrics = await jellyfinApiHelper.getLyrics(itemId: item.id);
+          if (streamHasLyrics || (lyrics?.lyrics?.isNotEmpty ?? false)) {
             metadata.lyrics = lyrics;
-          } catch (e) {
+          }
+        } catch (e) {
+          if (streamHasLyrics) {
             metadataProviderLogger.warning(
               "Failed to fetch lyrics for '${item.name}' (${item.id}). Metadata might be stale",
               e,
             );
+          } else {
+            metadataProviderLogger.fine("No lyrics available from the server for '${item.name}' (${item.id})");
           }
         }
       }
