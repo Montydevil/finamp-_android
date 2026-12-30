@@ -69,6 +69,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        WidgetChannel.register(flutterEngine, applicationContext)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             CLIENT_CERT_CHANNEL,
